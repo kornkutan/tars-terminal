@@ -1,7 +1,7 @@
 use anyhow::Result;
 use gpui::{
-    App, AppContext, BorrowAppContext, Bounds, KeyBinding, TitlebarOptions, WindowBounds,
-    WindowOptions, actions, point, px, size,
+    App, AppContext, Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions, actions,
+    point, px, size,
 };
 use gpui_platform::application;
 
@@ -10,15 +10,12 @@ mod stats;
 
 actions!(tars, [Quit, NewWindow]);
 
-const DEFAULT_SETTINGS: &str = r#"{
-    "theme": "One Dark",
-    "ui_font_family": "IBM Plex Sans",
-    "buffer_font_family": "Lilex"
-}"#;
+static CHECK_FONTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn main() -> Result<()> {
     let args = Args::parse();
     stats::init(args.stats);
+    CHECK_FONTS.store(args.check_fonts, std::sync::atomic::Ordering::Relaxed);
 
     application()
         .with_assets(assets::Assets)
@@ -27,12 +24,6 @@ fn main() -> Result<()> {
             stats::mark("platform-up");
             settings::init(cx);
             stats::mark("settings");
-            let result = cx.update_global::<settings::SettingsStore, _>(|store, cx| {
-                store.set_user_settings(DEFAULT_SETTINGS, cx)
-            });
-            if let Some(error) = result.parse_error() {
-                eprintln!("default settings rejected: {error}");
-            }
             theme_settings::init(theme::LoadThemes::All(Box::new(assets::Assets)), cx);
             stats::mark("themes");
             release_channel::init(semver::Version::new(0, 1, 0), cx);
@@ -78,11 +69,16 @@ fn load_embedded_fonts(cx: &App) {
             Err(error) => eprintln!("failed to load font {path}: {error:#}"),
         }
     }
-    crate::stats::mark("font-read");
     if let Err(error) = cx.text_system().add_fonts(fonts) {
         eprintln!("failed to register fonts: {error:#}");
+        return;
     }
-    crate::stats::mark("font-register");
+    // Enumerating system fonts costs about 125 ms, so it sits behind its own flag.
+    if CHECK_FONTS.load(std::sync::atomic::Ordering::Relaxed)
+        && cx.text_system().all_font_names().is_empty()
+    {
+        eprintln!("text system reports no fonts");
+    }
 }
 
 fn open_window(cx: &mut App) -> Result<()> {
@@ -105,21 +101,24 @@ fn open_window(cx: &mut App) -> Result<()> {
 
 struct Args {
     stats: bool,
+    check_fonts: bool,
 }
 
 impl Args {
     fn parse() -> Self {
         let mut stats = false;
+        let mut check_fonts = false;
         for arg in std::env::args().skip(1) {
             match arg.as_str() {
                 "--stats" => stats = true,
+                "--check-fonts" => check_fonts = true,
                 "--help" | "-h" => {
-                    println!("tars [--stats]");
+                    println!("tars [--stats] [--check-fonts]");
                     std::process::exit(0);
                 }
                 other => eprintln!("ignoring unknown argument: {other}"),
             }
         }
-        Args { stats }
+        Args { stats, check_fonts }
     }
 }

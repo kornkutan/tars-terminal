@@ -69,9 +69,10 @@ Every new file carries the GPL header. Do not relicense anything.
   `gpui_platform`, the text system reports zero fonts and every string renders
   empty, silently. Check `cx.text_system().all_font_names()` when text
   disappears.
-- Zed's default settings use private family names `.ZedSans` and `.ZedMono`
-  that do not exist outside Zed. The app must set real families, currently
-  `IBM Plex Sans` and `Lilex`, at boot.
+- Zed's default fonts are the private family names `.ZedSans` and `.ZedMono`.
+  gpui maps them to `IBM Plex Sans` and `Lilex`, both bundled in
+  `assets/fonts`, so the app takes Zed's defaults and sets no font override.
+  Do not "fix" the family names; the aliasing is what Zed ships.
 - Dev builds read assets from disk at runtime and need a `.git` directory above
   the working directory plus an `assets` directory next to it. That is why the
   repo is a git repo and why `assets` is a symlink to `vendor/zed/assets`.
@@ -98,6 +99,14 @@ and workspace. Use it as a reference for behavior only. Split it like this:
 
 Keep `vendor/zed/crates/terminal` unchanged. It is the VT engine, 11.2k lines,
 GPL, no editor dependency.
+
+## Settings scope
+
+Settings are terminal related only: theme, terminal font and size, cursor shape
+and blink, scrollback, bell, shell and working directory, keymap, window
+options. No editor keys, no LSP keys, no AI keys, no project keys. If a feature
+needs a setting, add it to the terminal settings shape, not to Zed's editor
+settings. M5 builds this; until then the app runs on Zed's defaults.
 
 ## Performance rules
 
