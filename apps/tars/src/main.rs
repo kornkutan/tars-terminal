@@ -7,6 +7,7 @@ use gpui_platform::application;
 
 mod app;
 mod stats;
+mod terminal;
 
 actions!(tars, [Quit, NewWindow]);
 
@@ -43,6 +44,7 @@ fn main() -> Result<()> {
                 KeyBinding::new("cmd-q", Quit, None),
                 KeyBinding::new("cmd-n", NewWindow, None),
             ]);
+            terminal::bind_keys(cx);
 
             if let Err(error) = open_window(cx) {
                 eprintln!("failed to open window: {error:#}");

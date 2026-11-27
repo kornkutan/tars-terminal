@@ -108,6 +108,37 @@ options. No editor keys, no LSP keys, no AI keys, no project keys. If a feature
 needs a setting, add it to the terminal settings shape, not to Zed's editor
 settings. M5 builds this; until then the app runs on Zed's defaults.
 
+
+## Debug hooks
+
+The binary reads these environment variables. They exist so a headless agent can
+drive and inspect the terminal without a human at the keyboard. Keep them, they
+are the verification path for every UI gate.
+
+| Variable | Effect |
+| --- | --- |
+| `TARS_COMMAND` | run this command under `/bin/zsh -c` instead of an interactive shell |
+| `TARS_SEND` | send this text to the pty 2 s after start, `\n` for return, `\e` for escape |
+| `TARS_ENTER` | send a return 1 s after the other injected input |
+| `TARS_RESIZE` | shrink the window by 260x160 px, for reflow checks |
+| `TARS_SELECT_ALL`, `TARS_COPY`, `TARS_PASTE` | drive clipboard actions without a keyboard |
+| `TARS_DUMP` | print the visible buffer as plain text, with grid size, to stderr |
+| `TARS_DEBUG` | extra chatter on the clipboard and action paths |
+| `TARS_KEYS` | log every keystroke seen by the app |
+
+Keyboard and mouse tests from the shell use `osascript` with System Events, which
+is allowed on this machine: `set frontmost to true`, then `keystroke "v" using
+command down`.
+
+## Two gotchas that cost hours
+
+1. `cx.observe(&entity)` does not fire when the entity emits an `Event`. Use
+   `cx.subscribe(&entity, handler)` and call `cx.notify()` in the handler, or the
+   window paints one frame and then never updates again.
+2. A widget's actions do nothing until `cx.bind_keys` actually runs. A missing
+   call looks exactly like a broken keymap: keystrokes reach the view, the
+   handlers never fire, and no error is printed anywhere.
+
 ## Performance rules
 
 The budget table is in `PLAN.md`. These are the rules that keep us inside it.

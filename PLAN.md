@@ -262,6 +262,41 @@ Total: about two weeks of agent work with the gates above.
 2. Config directory is `~/.config/tars-terminal`.
 3. Runtime performance is a hard requirement, budgeted above.
 
+
+## M2 status: live shell, done except polish
+
+Verified on screen with `vision` after `screencapture -l <window id>`:
+
+| Check | Result |
+| --- | --- |
+| Login shell spawns | `Last login: ...` line, then the zsh prompt `(base) -> ~` |
+| 256 color and bold | `ls --color=always -la` shows blue directories, magenta symlink |
+| Full screen TUI | `less` on a 200 line file fills the alt screen, status line at the bottom |
+| `top` | process table renders, columns aligned |
+| Resize reflow | resized 121x33 to 92x25 under `top`, table redrew to the new grid |
+| Editor TUI | `vim -u NONE` accepted `iHELLO VIM` and `:wq`, file on disk held `HELLO VIM` |
+| Alt screen exit | `AFTER-VIM` printed on the restored screen, no leftovers |
+| Copy | select all then cmd-c put the line text in the system clipboard |
+| Paste | cmd-v inserted the clipboard text at the prompt |
+| Typing | keystrokes reach the shell, including return |
+
+Two bugs found and fixed on the way:
+
+1. The view used `cx.observe(&terminal)` instead of `cx.subscribe(&terminal)`.
+   Terminal content changes emit `Event::Wakeup`, which does not fire observers,
+   so the window painted once and then froze. Now subscribed, every event
+   notifies the view.
+2. `terminal::bind_keys` was not called at boot, so no action ever dispatched
+   and cmd-c, cmd-v, cmd-k did nothing. Now called from `main`.
+
+Still open for M2:
+
+- Mouse drag selection is wired but not verified on screen, only the
+  click-to-select-word path exists.
+- No cursor blink; the cursor is solid.
+- No scrollbar, wheel scrolling works.
+- No window title updates from the shell, no bell handling.
+
 ## Still open
 
 1. Splits: keyboard only in v1, dragging later? Plan assumes yes.

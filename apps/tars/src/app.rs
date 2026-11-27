@@ -1,15 +1,24 @@
-use gpui::{App, Context, FocusHandle, Focusable, Render, Window, div, prelude::*, px};
+use gpui::{App, Context, Entity, FocusHandle, Focusable, Render, Window, div, prelude::*, px};
 use theme::ActiveTheme;
+
+use crate::terminal::TerminalView;
 
 pub struct AppView {
     focus_handle: FocusHandle,
+    terminal: Entity<TerminalView>,
 }
 
 impl AppView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
-        window.focus(&focus_handle, cx);
-        Self { focus_handle }
+        let command = std::env::var("TARS_COMMAND").ok();
+        let terminal = crate::terminal::open_terminal(None, command, window, cx);
+        let terminal_focus = terminal.read(cx).focus_handle(cx);
+        window.focus(&terminal_focus, cx);
+        Self {
+            focus_handle,
+            terminal,
+        }
     }
 }
 
@@ -43,15 +52,7 @@ impl Render for AppView {
                     .text_sm()
                     .child("TARS Terminal"),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_color(colors.text_muted)
-                    .child("terminal goes here"),
-            );
+            .child(div().flex_1().w_full().child(self.terminal.clone()));
 
         if let Some(start) = frame {
             crate::stats::frame_end(start);
