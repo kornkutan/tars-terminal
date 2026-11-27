@@ -1,0 +1,266 @@
+# TARS Terminal: plan
+
+A terminal emulator built from Zed's shell, with all editor capability removed.
+Status: M0 done, M1 next.
+
+## Goal
+
+Ship a fast native terminal for macOS that looks and feels like the good parts
+of Zed (gpui rendering, theme, settings, keymap) and does nothing else. Tabs,
+splits, scrollback, links, fonts, themes, keymap. No editing, no LSP, no AI, no
+collab.
+
+macOS is the only target for now. Linux and Windows are out of scope until the
+macOS build is shipped; do not add platform code for them.
+
+Binary `tars`, bundle id `dev.tars.Terminal`, license GPL-3.0-or-later.
+Config lives in `~/.config/tars-terminal`, data in
+`~/Library/Application Support/tars-terminal`.
+
+## Numbers we are working from
+
+| Thing | Value | Source |
+|---|---|---|
+| Upstream commit | `ed8dc1b`, 2026-11-27 | `git log -1` in `vendor/zed` |
+| Upstream crates | 255 | `ls vendor/zed/crates` |
+| Upstream Rust lines | 1,864,638 | LOC count over `vendor/zed/crates` |
+| Terminal-only base | 59 crates, 358,417 lines | dependency closure of `terminal, ui, menu, theme, assets, gpui_platform` |
+| `gpui` alone | 112,807 lines | LOC count |
+| `terminal` engine | 11,198 lines | LOC count |
+| `terminal_view` closure | 103 crates, pulls editor/project/workspace/lsp/client | `cargo metadata` closure |
+
+So the product is about 19 percent of Zed by lines, and 0 percent of it by
+editor features.
+
+## Keep, drop, write
+
+### Keep unmodified (59 crates)
+
+- Rendering and platform: `gpui`, `gpui_macros`, `gpui_util`, `gpui_shared_string`, `gpui_platform`, `gpui_macos`, `gpui_apple`, `gpui_linux`, `gpui_windows`, `gpui_wgpu`, `gpui_web`, `gpui_ios`, `collections`, `refineable`, `derive_refineable`, `scheduler`, `sum_tree`, `http_client`, `bench_metrics`, `perf`, `zlog`, `ztracing`, `ztracing_macro`, `util`, `util_macros`, `path`, `paths`, `clock`, `fs`, `release_channel`, `task`, `net`, `proto`, `migrator`, `file_content`, `askpass`.
+- Widgets and look: `ui`, `ui_macros`, `component`, `icons`, `menu`, `theme`, `theme_settings`, `syntax_theme`, `zed_actions`, `assets`.
+- Settings: `settings`, `settings_content`, `settings_json`, `settings_macros`.
+- Terminal engine: `terminal`.
+- Drag-along baggage, unused but linked by `settings`, removed in M7: `git`, `rope`, `text`, `language_model_core`, `cloud_llm_client`, `telemetry`, `telemetry_events`, `zeta_prompt`.
+
+`gpui_ios`, `gpui_web`, `gpui_windows`, `gpui_linux` stay as workspace members
+because `gpui_platform` depends on them behind `cfg`. They do not build on
+macOS and that is fine.
+
+### Drop (about 190 crates)
+
+Editor product: `editor`, `multi_buffer`, `buffer_diff`, `language`, `languages`,
+`grammars`, `lsp`, `lsp_command_selector`, `lsp_locations`, `project`,
+`worktree`, `search`, `file_finder`, `project_panel`, `project_symbols`,
+`project_bookmarks`, `outline`, `outline_panel`, `breadcrumbs`, `repl`,
+`markdown`, `markdown_preview`, `snippet*`, `docs_preprocessor`,
+`node_runtime`, `tab_switcher`.
+
+Editor chrome: `workspace`, `title_bar`, `platform_title_bar`, `notifications`,
+`keymap_editor`, `which_key`, `vim`, `vim_mode_setting`,
+`line_ending_selector`, `encoding_selector`, `theme_selector`, `toolchain_selector`,
+`language_selector`, `settings_ui`, `settings_profile_selector`, `ui_prompt`,
+`activity_indicator`, `input_latency_ui`, `miniprofiler_ui`, `inspector_ui`,
+`component_preview`, `onboarding`, `recent_projects`, `picker`, `command_palette`.
+
+Product services: `collab`, `collab_ui`, `client`, `rpc`, `remote`,
+`remote_connection`, `remote_server`, `call`, `channel`, `agent*`, `acp_*`,
+`copilot*`, `language_model*`, provider crates (`anthropic`, `open_ai`,
+`deepseek`, `lmstudio`, `llama_cpp`, `open_router`, `codestral`, `x_ai`,
+`zeta_prompt` removed in M7), `edit_prediction*`, `db`, `sqlez*`,
+`git_ui*`, `dap*`, `debugger*`, `tasks_ui`,
+`extensions*`, `auto_update*`, `crashes`, `feedback`, `journal`, `sandbox*`,
+`dev_container`, `eval_*`, `benchmarks`, `zed` itself.
+
+### Write new (about 4,700 lines)
+
+| Module | Lines | Job |
+|---|---|---|
+| `terminal/element.rs` | 1800 | cell grid layout and paint, cursor, backgrounds, hitbox, IME bounds, URL hover |
+| `terminal/view.rs` | 1500 | focus, key dispatch, mouse selection, clipboard, paste, links, scroll |
+| `pane.rs` | 500 | tab strip plus recursive split node |
+| `app.rs` | 300 | root view, window options, custom title bar |
+| `config.rs` | 300 | settings and keymap file paths, schema registration |
+| `session.rs` | 300 | JSON tab and split restore |
+| `title_bar.rs` | 250 | traffic light inset, tab strip, window drag |
+
+## Performance is the point
+
+A terminal is judged by input latency and throughput, not by features. This is
+a hard requirement, not a later tuning pass. The budget below is checked at M2
+and again at M6 with a release build. Dev profile numbers do not count.
+
+| Metric | Budget | How it is measured |
+|---|---|---|
+| Cold start to first painted frame | 400 ms | `tars --stats` prints boot phases |
+| Warm start | 150 ms | same, second launch |
+| Key press to glyph on screen | 8 ms p95, 16 ms max | app-internal timestamps behind `--stats` |
+| Frame time, 4 panes, 10k scrollback | 8 ms p95 | rolling frame timer, printed on quit |
+| `yes` for 3 s in one pane | no frame over 33 ms, input still works | same timer plus typing while it runs |
+| Window resize while `yes` runs | under 50 ms stall | manual plus frame timer |
+| Idle CPU, one pane, focused | 0.5 percent or less | `top -pid $(pgrep tars)` |
+| Resident memory, 4 panes, 10k scrollback | 120 MB or less | `/usr/bin/time -l target/release/tars` |
+
+Mechanisms we inherit from Zed and must not lose:
+
+- GPU paint through gpui, one pass per frame, glyphs from a cached atlas.
+- Text drawn as runs per row segment, not per cell.
+- A frame is scheduled only when the terminal emits `Wakeup`. No poll loop.
+- Cell width and height computed once per font change and reused for all grid
+  math.
+
+Rules for our code:
+
+- The paint path reads `terminal.last_content` and never copies the grid.
+- No allocation per cell per frame. Reuse the run buffers.
+- Layout recomputes only on bounds or font change. Typing never relayouts.
+- One `set_size` per resize, coalesced to the next frame.
+- Cursor blink timer runs only while the window is focused.
+- Mouse move does not notify unless the hovered target changes.
+- Scrollback default 10k lines, hard cap 50k. `yes` must not grow memory
+  without bound.
+- Session saved on quit and on tab change, debounced, never on the hot path.
+  JSON, no sqlite.
+- Telemetry and file logging off in release. `--log` writes to stderr.
+- Release profile: `opt-level = 3`, `lto = "thin"`, `codegen-units = 1`,
+  `panic = "abort"`, plus a `release-fast` profile with `lto = false`,
+  `codegen-units = 16` for iteration.
+- No logging in the render or key path, not even a level check that evaluates
+  its arguments.
+
+## Architecture
+
+```
+tars (bin)
+  main.rs      Application::new(platform) -> assets -> settings store -> theme
+               registry -> keymap files -> open window -> root AppView
+  app.rs       AppView { pane_tree, title_bar }
+  pane.rs      TabSet { tabs: Vec<Entity<TerminalView>>, active } | Split { a, b, axis }
+  terminal/    TerminalView { Entity<Terminal>, TerminalElement, scroll handle, blink }
+               Terminal engine from vendor, unchanged
+```
+
+Everything above the `terminal` crate is ours. Nothing in the product knows what
+a buffer, a language or a project is. Working directory for a new shell comes
+from a CLI flag, the session file, or `$HOME`.
+
+Panel and dock are gone. Window layout is a binary split tree, split with
+keyboard first, drag later.
+
+## Decisions, and why
+
+1. New app crate, not a delete-in-place fork. Deleting 190 crates from a
+   263-member workspace breaks the build at every step and gives no runnable
+   artifact for weeks. A new crate that depends only on the keep list compiles
+   from M1, and pruning becomes mechanical work at the end.
+2. `vendor/zed` stays read-only. Done at M1: the cargo workspace moved to the
+   repo root, because zed crates inherit `[workspace.dependencies]` and a
+   workspace member cannot live outside the workspace directory. Zed's
+   `Cargo.toml` is now `vendor/zed/Cargo.toml.upstream`, `vendor/zed/Cargo.lock`
+   is copied to the root, and `assets` is a symlink to `vendor/zed/assets` for
+   dev builds. No source file in vendor was edited.
+3. Rewrite `terminal_view`, keep `terminal`. The engine is clean. The view is
+   welded to editor, project and workspace. Copying rendering math is cheaper
+   than carrying 103 crates.
+4. Workspace flip done at M1, not M7. Root `Cargo.toml` carries Zed's
+   `[workspace.dependencies]`, `[patch]`, `[profile]` and lints, with all 264
+   zed members plus `apps/tars`. M7 is now only the prune: drop the 190 unused
+   members, delete their dirs, rebrand.
+5. Trim `settings` after the flip. `settings` drags git, net, telemetry, cloud
+   LLM, rope, text and proto. Removing them means feature-gating inside a
+   vendored crate. Decide with The Principal at M7; the product works either
+   way, this is build time and binary size only.
+6. macOS only. Linux and Windows crates stay in the tree but are not built,
+   tested or considered. No `cfg` work for them.
+7. Config and data directories come from one constant: `APP_NAME` in
+   `crates/paths/src/paths.rs`. Set it to `tars-terminal` and macOS resolves
+   `~/.config/tars-terminal` for config, `~/Library/Application Support/tars-terminal`
+   for data, `~/.local/state/tars-terminal` for state. No other code change.
+8. Performance is an acceptance gate, not a tuning task. `--stats` ships in M1
+   so every milestone is measured the same way.
+
+## Milestones
+
+M0, done.
+Clone, sparse checkout, closure analysis, this plan, `AGENTS.md`.
+Gate: `cargo check -p terminal` green in `vendor/zed`.
+
+M1, skeleton.
+Done: repo-root workspace, `apps/tars`, themed window, transparent title bar
+with traffic lights, bundled fonts, `--stats` boot and frame timing.
+Deviations: keymap files load at M5 instead (no editor actions exist to bind
+yet, so M1 binds `cmd-q` and `cmd-n` in code). Findings are in `AGENTS.md`
+under "Traps found the hard way", the big one being `gpui`'s `font-kit`
+feature, which is off by default and silently kills all text.
+Gate: met. Release build opens in 155 ms cold and 141 to 159 ms warm to first
+frame, empty window, 79 MB resident, screenshot verified with `vision`.
+Measured boot phases: platform init 64 ms, settings 3 ms, themes 5 ms, fonts
+12 ms, window plus first paint 65 ms.
+
+M2, live terminal, 2 days.
+Port the element. Spawn the shell through `terminal::Terminal::new`. Typing,
+resize, scroll, selection, copy, paste, Ctrl-C, bell, IME.
+Gate: `printf` color test, `ls --color`, `top`, `vim`, resize the window while
+`top` runs, copy a selection and paste it back. Every row of the performance
+table passes in a release build.
+
+M3, tabs, 1 day.
+New tab, close tab, next and previous, title from the shell, tab strip overflow.
+Gate: three tabs with three different shells, close the middle one, active tab
+stays correct.
+
+M4, splits, 1.5 days.
+Binary split tree, close a pane promotes its sibling, focus per pane, resize by
+dragging the divider.
+Gate: 2x2 grid of shells, each accepting input, closing one reflows the rest.
+
+M5, settings and fonts, 1 day.
+`~/.config/tars-terminal/settings.json` and `keymap.json`, terminal font and
+size, theme switch, schema written on first run.
+Gate: edit font size in the file, restart, size changed. Same for one rebind.
+
+M6, polish, 2 days.
+Clickable links, bell, search in scrollback, vi mode if cheap, session restore,
+`tars --working-directory`, multiple windows.
+Gate: click a URL, restore 4 tabs after quit, `tars -d /tmp` opens in `/tmp`.
+
+M7, prune and rebrand, 1 to 2 days.
+Root workspace flip, delete dropped crates, `paths::APP_NAME` patch, bundle id,
+icon, GPL headers, decision on `settings` trimming.
+Gate: fresh clone plus `cargo build -p tars` builds from the root workspace
+with only the keep list present.
+
+M8, packaging, 1 day.
+`cargo-bundle` dmg for macOS, app icon, version stamp, first-run directory
+creation, signing if The Principal provides a certificate.
+Gate: open the dmg, drag to Applications, launch, terminal works.
+
+Total: about two weeks of agent work with the gates above.
+
+## Risks
+
+- gpui churn. Pin to `ed8dc1b`. Upgrades are a separate task, never mixed into
+  a feature branch.
+- Build cost. Base `cargo check` is minutes on this machine and a clean release
+  build of the full graph is slow. Trimming `settings` is the only real lever.
+- macOS specifics: Metal and font-kit build requirements, traffic light inset,
+  menus. Dev runs work without a bundle, so M1 to M6 are not blocked on M8.
+- GPL. Distributing builds means offering source. Internal use is fine. If TARS
+  Terminal ever ships commercially, legal review comes first.
+- `terminal_view` behavior is subtle (selection across wide chars, IME
+  preedit, mouse reporting). The plan budgets 2 days in M2 plus 2 in M6 for
+  this, not 2 hours.
+- Perf regressions hide in dev builds. A perf claim comes from a release build
+  with `--stats` numbers attached, or it is not a claim.
+
+## Decided by The Principal
+
+1. macOS only for now.
+2. Config directory is `~/.config/tars-terminal`.
+3. Runtime performance is a hard requirement, budgeted above.
+
+## Still open
+
+1. Trim Zed's settings schema to terminal keys only, or keep everything? Plan
+   keeps only terminal, theme, font and keymap keys, because editor keys in a
+   terminal's settings file is noise.
+2. Splits: keyboard only in v1, dragging later? Plan assumes yes.
