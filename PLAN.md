@@ -1,7 +1,7 @@
 # TARS Terminal: plan
 
 A terminal emulator built from Zed's shell, with all editor capability removed.
-Status: M1 to M3 done, M4 built with one check open (divider drag), M5 done, M6 next.
+Status: M1, M2, M3, M5 done. M4 and M6 built with checks listed below. M7 next.
 
 ## Goal
 
@@ -376,10 +376,34 @@ reload is not built; changes apply on the next start.
 
 Not in M5: `tars --working-directory` moved to M6.
 
+## M6 status: polish, built, gate met
+
+Verified on 2026-12-06, release build, headless on the laptop screen, checked
+with `screencapture` plus `vision` and the debug logs:
+
+| Check | Result |
+| --- | --- |
+| `tars -d /tmp` | shell starts in `/private/tmp`; a bad path prints one line and starts in home |
+| Session restore | four tabs with the fourth in `/tmp`, quit, restart: four tabs back, the fourth active and still in `/tmp` |
+| `-d` over a session | no restore, one shell in the given directory |
+| Click a URL | cmd-click on `https://example.com`, `/tmp` and `/etc/hosts` each resolved to an open (logged, not launched) |
+| Search | `cmd-f` then `25` finds 13 matches in scrollback, weak highlight on all, strong on the active; `enter` and `shift-enter` cycle with wrap; `escape` closes and clears |
+| Shell sees nothing | while search is open the typed query lands in the search only |
+
+Behavior to know: `-d` starts a fresh session and replaces the saved one. With
+several windows open, only the last window's tree is saved. Links inside a
+mouse reporting app need the `open_links_in_mouse_mode` setting.
+
+Dropped: vi mode (not cheap). Still missing from the original M6 list: a
+proper multi-window session.
+
 ## Still open
 
-1. Splits: divider drag is written but not verified on screen.
-2. Memory budget against 4 full scrollbacks, see the performance table.
+1. `cargo test -p tars` does not compile: 16 errors, all in the test module
+   ported into `terminal/element.rs` (needs `gpui` test-support and Zed test
+   helpers tied to `workspace`). Fix or delete that module before M7.
+2. Divider drag is written but not verified with a real pointer.
+3. Memory budget against 4 full scrollbacks, see the performance table.
 
 ## Decided by The Principal, second round
 

@@ -8,6 +8,29 @@ cargo run --release -p tars     # the product
 cargo run --release -p tars -- --stats   # boot and frame timings
 ```
 
+## Keys
+
+- Tabs: `cmd-t` new, `cmd-w` close, `ctrl-tab` and `ctrl-shift-tab` next and
+  previous, `cmd-}` and `cmd-{` next and previous
+- Panes: `cmd-d` split right, `cmd-shift-d` split down, `cmd-alt` with an
+  arrow moves focus, `cmd-w` on a one-tab pane closes the pane
+- Terminal: `cmd-c`, `cmd-v`, `cmd-a` select all, `cmd-k` clear, `shift-pageup`
+  and `shift-pagedown`, `alt-up` and `alt-down`, `cmd-up` and `cmd-down`
+- Search: `cmd-f`, then `enter` next match, `shift-enter` previous, `escape` close
+- Links: `cmd-click` a URL or a file path opens it with the system
+- `cmd-n` new window, `cmd-q` quit
+
+## Command line
+
+`tars -d <path>` (or `--working-directory`) starts the first shell in that
+directory and skips the saved session.
+
+## Session
+
+Tabs, panes and each shell's working directory are saved to
+`~/.local/state/tars-terminal/session.json` on quit and two seconds after any
+tab or pane change, and restored on the next start. Scrollback is not saved.
+
 ## Settings
 
 `~/.config/tars-terminal/settings.json` and `keymap.json`, both written on

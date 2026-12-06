@@ -132,9 +132,13 @@ are the verification path for every UI gate.
 | `TARS_SPLITS` | `r` and `d` per split (right, down), applied to the focused pane 2 s after start |
 | `TARS_FOCUS` | `left,right,up,down` comma separated, focus moves 3 s after start |
 | `TARS_KEYS_SEQ` | comma separated keystrokes (`cmd-t`, `ctrl-tab`, `p`, `enter`), dispatched through the keymap 2 s after start, 300 ms apart |
+| `TARS_STATE_DIR` | session file directory instead of `~/.local/state/tars-terminal` |
 | `TARS_CONFIG_DIR` | read and write settings and keymap from this directory instead of `~/.config/tars-terminal` |
 | `TARS_HEADLESS` | when set, the app does not bring its window to the front at start, for tests that must not steal focus |
 | `TARS_QUIT` | quit after this many seconds and print the stats report, for headless perf runs |
+| `TARS_CLICK` | `x,y;x,y` window points, synthetic cmd clicks 2.5 s after start, 600 ms apart |
+| `TARS_NO_OPEN` | log the link target instead of opening it, so tests never launch a browser or Finder |
+| `TARS_SEARCH` | open the search bar with this query 2.5 s after start |
 | `TARS_DEBUG` | extra chatter on the clipboard and action paths |
 | `TARS_KEYS` | log every keystroke seen by the app |
 
