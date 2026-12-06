@@ -26,7 +26,10 @@ if [ ! -d "$ROOT/vendor/zed/.git" ]; then
   git -C "$ROOT/vendor/zed" sparse-checkout set $SPARSE Cargo.toml Cargo.lock rust-toolchain.toml
 fi
 
-git -C "$ROOT/vendor/zed" fetch --depth 1 origin "$COMMIT"
+# The clone already holds the history; fetch only when the pin is missing.
+if ! git -C "$ROOT/vendor/zed" cat-file -e "$COMMIT^{commit}" 2>/dev/null; then
+  git -C "$ROOT/vendor/zed" fetch --filter=blob:none origin
+fi
 git -C "$ROOT/vendor/zed" checkout "$COMMIT"
 
 # The one source patch, see PATCHES.md. checkout above may have reverted it.
