@@ -2,6 +2,7 @@
 use gpui::{App, Context, Entity, FocusHandle, Focusable, Render, Window, div, prelude::*};
 use theme::ActiveTheme;
 
+use crate::menu::{Minimize, Zoom};
 use crate::pane::{Pane, Startup};
 
 pub struct AppView {
@@ -52,6 +53,8 @@ impl Render for AppView {
             .track_focus(&self.focus_handle)
             .bg(colors.terminal_background)
             .text_color(colors.terminal_foreground)
+            .on_action(cx.listener(|_, _: &Minimize, window, _| window.minimize_window()))
+            .on_action(cx.listener(|_, _: &Zoom, window, _| window.zoom_window()))
             .child(self.pane.clone())
             .children(frame.map(|_| crate::stats::FrameEnd));
         view

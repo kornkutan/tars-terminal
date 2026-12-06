@@ -30,7 +30,7 @@ actions!(
     ]
 );
 
-const TITLE_BAR_HEIGHT: f32 = 38.;
+const TITLE_BAR_HEIGHT: f32 = 32.;
 const TRAFFIC_LIGHT_PADDING: f32 = 84.;
 const TAB_MIN_WIDTH: f32 = 96.;
 const TAB_MAX_WIDTH: f32 = 220.;
@@ -236,8 +236,8 @@ impl Pane {
             Startup::Directory(directory) => self.push_tab(Some(directory), command, window, cx),
             Startup::Home => self.push_tab(None, command, window, cx),
             Startup::RestoreSession => {
-                if !self.restore_session(command, window, cx) {
-                    self.push_tab(None, None, window, cx);
+                if !self.restore_session(command.clone(), window, cx) {
+                    self.push_tab(None, command, window, cx);
                 }
             }
         }
@@ -1096,7 +1096,6 @@ fn render_leaf(
                 .min_w(px(TAB_MIN_WIDTH))
                 .max_w(px(TAB_MAX_WIDTH))
                 .overflow_hidden()
-                .rounded_sm()
                 .bg(if is_active {
                     colors.tab_active_background
                 } else {

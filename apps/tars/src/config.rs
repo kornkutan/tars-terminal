@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use gpui::{App, BorrowAppContext as _, KeyBinding};
+use gpui::{App, BorrowAppContext as _, KeyBinding, px};
 use settings::{KeymapFile, KeymapFileLoadResult, MigrationStatus, Settings, SettingsStore};
 use terminal::terminal_settings::TerminalSettings;
 use theme::ActiveTheme;
@@ -63,10 +63,38 @@ pub fn load_settings(cx: &mut App) {
             return;
         }
     };
+    apply_settings(cx, &text);
+}
 
+/// Rewrites one value in settings.json and applies the file again. A file that
+/// does not parse is left alone, the rest of the settings keep running.
+pub fn change_setting(cx: &mut App, change: impl FnOnce(&mut serde_json::Value)) {
+    let path = settings_path();
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|_| DEFAULT_SETTINGS.to_string());
+    let mut value: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(value) => value,
+        Err(error) => {
+            eprintln!(
+                "not changing {}, it does not parse: {error}",
+                path.display()
+            );
+            return;
+        }
+    };
+    change(&mut value);
+    let text = serde_json::to_string_pretty(&value).expect("settings value serializes");
+    if let Err(error) = std::fs::write(&path, &text) {
+        eprintln!("failed to write {}: {error}", path.display());
+        return;
+    }
+    apply_settings(cx, &text);
+    cx.refresh_windows();
+}
+
+fn apply_settings(cx: &mut App, text: &str) {
+    let path = settings_path();
     let result =
-        cx.update_global::<SettingsStore, _>(|store, cx| store.set_user_settings(&text, cx));
-
+        cx.update_global::<SettingsStore, _>(|store, cx| store.set_user_settings(text, cx));
     if let Some(error) = result.parse_error() {
         eprintln!(
             "settings error in {} (other values may still apply): {error}",
@@ -76,6 +104,42 @@ pub fn load_settings(cx: &mut App) {
     if let MigrationStatus::Failed { error } = &result.migration_status {
         eprintln!("settings migration failed, {}: {error}", path.display());
     }
+}
+
+/// Terminal font size in pixels as it renders now.
+pub fn font_size(cx: &App) -> f32 {
+    f32::from(
+        TerminalSettings::get_global(cx)
+            .font_size
+            .unwrap_or_else(|| px(DEFAULT_FONT_SIZE)),
+    )
+}
+
+pub const DEFAULT_FONT_SIZE: f32 = 15.;
+pub const MIN_FONT_SIZE: f32 = 8.;
+pub const MAX_FONT_SIZE: f32 = 40.;
+pub const LIGHT_THEME: &str = "One Light";
+pub const DARK_THEME: &str = "One Dark";
+
+pub fn set_font_size(size: f32, cx: &mut App) {
+    let size = (size.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE) * 10.).round() / 10.;
+    change_setting(cx, |value| value["terminal"]["font_size"] = size.into());
+}
+
+pub fn theme_is_dark(cx: &App) -> bool {
+    // Read from the setting, not the live theme: the theme itself reloads a tick later.
+    let name = ThemeSettings::get_global(cx)
+        .theme
+        .name(theme::SystemAppearance::global(cx).0);
+    let registry = theme::ThemeRegistry::global(cx);
+    match registry.get(&name.0) {
+        Ok(active) => active.appearance == theme::Appearance::Dark,
+        Err(_) => cx.theme().appearance == theme::Appearance::Dark,
+    }
+}
+
+pub fn set_theme(name: &'static str, cx: &mut App) {
+    change_setting(cx, |value| value["theme"] = name.into());
 }
 
 pub fn load_keymap(cx: &mut App) -> Vec<KeyBinding> {

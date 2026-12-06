@@ -8,7 +8,7 @@ pub use view::TerminalView;
 pub use view::bind_search_keys;
 
 use gpui::KeyBinding;
-use view::{
+pub use view::{
     Clear, Copy, Paste, ScrollLineDown, ScrollLineUp, ScrollPageDown, ScrollPageUp, ScrollToBottom,
     ScrollToTop, SelectAll,
 };

@@ -10,6 +10,7 @@ use gpui_platform::application;
 
 mod app;
 mod config;
+mod menu;
 mod pane;
 mod session;
 mod stats;
@@ -103,7 +104,13 @@ fn bind_builtin_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-n", NewWindow, None),
+        KeyBinding::new("cmd-=", menu::FontBigger, None),
+        KeyBinding::new("cmd-shift-=", menu::FontBigger, None),
+        KeyBinding::new("cmd--", menu::FontSmaller, None),
+        KeyBinding::new("cmd-0", menu::FontReset, None),
+        KeyBinding::new("cmd-m", menu::Minimize, None),
     ]);
+    menu::init(cx);
     terminal::bind_keys(cx);
     pane::bind_keys(cx);
     terminal::bind_search_keys(cx);
@@ -164,7 +171,7 @@ fn open_window(cx: &mut App, startup: pane::Startup) -> Result<()> {
             titlebar: Some(TitlebarOptions {
                 title: Some("TARS Terminal".into()),
                 appears_transparent: true,
-                traffic_light_position: Some(point(px(12.), px(12.))),
+                traffic_light_position: Some(point(px(12.), px(10.))),
             }),
             ..Default::default()
         },

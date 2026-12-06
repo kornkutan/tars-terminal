@@ -140,6 +140,7 @@ are the verification path for every UI gate.
 | `TARS_HEADLESS` | when set, the app does not bring its window to the front at start, for tests that must not steal focus |
 | `TARS_QUIT` | quit after this many seconds and print the stats report, for headless perf runs |
 | `TARS_CLICK` | `x,y;x,y` window points, synthetic cmd clicks 2.5 s after start, 600 ms apart |
+| `TARS_RIGHT_CLICK` | same format, synthetic right clicks that open the context menu |
 | `TARS_NO_OPEN` | log the link target instead of opening it, so tests never launch a browser or Finder |
 | `TARS_SEARCH` | open the search bar with this query 2.5 s after start |
 | `TARS_DEBUG` | extra chatter on the clipboard and action paths |
@@ -195,9 +196,10 @@ apps/tars/           the product crate
   src/app.rs         root view: title bar, tab strip, split tree
   src/terminal/      view, element, blink, scrollbar, links
   src/pane.rs        tabs and splits
-  src/config.rs      settings and keymap paths, rebrand hook
+  src/config.rs      settings and keymap paths; change_setting rewrites settings.json
+  src/menu.rs        menu bar, About window, font size and theme actions
   src/session.rs     JSON session restore
-  resources/         AppIcon.icns, built by scripts/make-icon.py
+  resources/         AppIcon.icns and the 1024 px master, built by scripts/make-icon.py
 ```
 
 The workspace lives at the repo root, not inside `vendor/zed`, because cargo

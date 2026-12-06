@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use anyhow::Result;
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, MouseButton, MouseDownEvent, Pixels, Render,
-    ScrollEvent, Task, Window, div, prelude::*, px,
+    Anchor, App, Context, DismissEvent, Entity, FocusHandle, Focusable, MouseButton,
+    MouseDownEvent, Pixels, Point, Render, ScrollEvent, Subscription, Task, Window, anchored,
+    deferred, div, prelude::*, px,
 };
-use settings::{Settings as _, TerminalBell, TerminalBlink};
+use settings::{Settings as _, SettingsStore, TerminalBell, TerminalBlink};
 use std::rc::Rc;
 use std::sync::Once;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,6 +16,7 @@ pub use terminal::{
     ScrollPageUp, ScrollToBottom, ScrollToTop, SelectAll, Terminal, TerminalBounds,
 };
 use theme::ActiveTheme;
+use ui::ContextMenu;
 
 use crate::stats;
 use crate::terminal::element::TerminalElement;
@@ -75,6 +77,7 @@ pub struct TerminalView {
     window_handle: Option<gpui::AnyWindowHandle>,
     search: Option<search::SearchState>,
     search_task: Option<Task<()>>,
+    context_menu: Option<(Entity<ContextMenu>, Point<Pixels>, Subscription)>,
     _subscriptions: Vec<gpui::Subscription>,
 }
 
@@ -94,6 +97,7 @@ impl TerminalView {
             view.focus_out(window, cx);
         });
 
+        let settings = cx.observe_global::<SettingsStore>(|_, cx| cx.notify());
         let view = Self {
             terminal: None,
             _terminal_task: Some(spawn_terminal_view(spawn, cx)),
@@ -116,7 +120,8 @@ impl TerminalView {
             window_handle: Some(window.window_handle()),
             search: None,
             search_task: None,
-            _subscriptions: vec![focus_in, focus_out],
+            context_menu: None,
+            _subscriptions: vec![focus_in, focus_out, settings],
         };
         view
     }
@@ -291,29 +296,40 @@ impl TerminalView {
         .ok();
     }
 
-    /// Debug helper: replays `TARS_CLICK` points as cmd-clicks once the window
-    /// has settled. The modifier is the one the terminal engine opens links with.
+    /// Debug helper: replays `TARS_CLICK` points as cmd-clicks and
+    /// `TARS_RIGHT_CLICK` points as right clicks once the window has settled.
+    /// The modifier is the one the terminal engine opens links with.
     fn spawn_click_debug(&self, cx: &mut Context<Self>) {
-        let Ok(spec) = std::env::var("TARS_CLICK") else {
+        let left = std::env::var("TARS_CLICK").unwrap_or_default();
+        let right = std::env::var("TARS_RIGHT_CLICK").unwrap_or_default();
+        if left.is_empty() && right.is_empty() {
             return;
-        };
+        }
         let Some(window_handle) = self.window_handle else {
             return;
         };
-        let points = parse_click_points(&spec);
+        let mut clicks = parse_click_points(&left)
+            .into_iter()
+            .map(|point| (point, MouseButton::Left))
+            .collect::<Vec<_>>();
+        clicks.extend(
+            parse_click_points(&right)
+                .into_iter()
+                .map(|point| (point, MouseButton::Right)),
+        );
         cx.spawn(async move |_this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(2500))
                 .await;
-            for (index, (x, y)) in points.into_iter().enumerate() {
+            for (index, ((x, y), button)) in clicks.into_iter().enumerate() {
                 if index > 0 {
                     cx.background_executor()
                         .timer(Duration::from_millis(600))
                         .await;
                 }
-                eprintln!("[debug] click {x},{y}");
+                eprintln!("[debug] click {x},{y} {button:?}");
                 cx.update_window(window_handle, |_, window, cx| {
-                    dispatch_click(window, x, y, cx);
+                    dispatch_click(window, x, y, button, cx);
                 })
                 .ok();
             }
@@ -590,6 +606,55 @@ impl TerminalView {
     ) {
         window.focus(&self.focus_handle.clone(), cx);
     }
+
+    /// Opens the edit menu, unless the program in the terminal asked for mouse
+    /// reporting, in which case the right click belongs to it.
+    fn handle_right_click(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        window.focus(&self.focus_handle.clone(), cx);
+        let Some(terminal) = self.terminal.clone() else {
+            return;
+        };
+        if terminal
+            .read(cx)
+            .mouse_mode(event.modifiers.shift, self.mouse_input_mode())
+        {
+            return;
+        }
+        // A click on unselected text selects the word under it, so Copy has something to take.
+        if terminal.read(cx).last_content.selection.is_none() {
+            terminal.update(cx, |terminal, _| {
+                terminal.select_word_at_event_position(event)
+            });
+        }
+        let focus_handle = self.focus_handle.clone();
+        let read_only = self.read_only;
+        let context_menu = ContextMenu::build(window, cx, move |menu, _, _| {
+            menu.context(focus_handle)
+                .action("Copy", Box::new(Copy))
+                .when(!read_only, |menu| menu.action("Paste", Box::new(Paste)))
+                .action("Select All", Box::new(SelectAll))
+                .when(!read_only, |menu| {
+                    menu.separator().action("Clear Screen", Box::new(Clear))
+                })
+        });
+        window.focus(&context_menu.focus_handle(cx), cx);
+        let subscription = cx.subscribe_in(
+            &context_menu,
+            window,
+            |view, _, _: &DismissEvent, window, cx| {
+                view.focus_handle.focus(window, cx);
+                view.context_menu.take();
+                cx.notify();
+            },
+        );
+        self.context_menu = Some((context_menu, event.position, subscription));
+        cx.notify();
+    }
 }
 
 impl Focusable for TerminalView {
@@ -780,9 +845,24 @@ impl Render for TerminalView {
                     view.handle_mouse_down(event, window, cx)
                 }),
             )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|view, event: &MouseDownEvent, window, cx| {
+                    view.handle_right_click(event, window, cx)
+                }),
+            )
             .child(content)
             .children(scrollbar)
             .children(search_bar)
+            .children(self.context_menu.as_ref().map(|(menu, position, _)| {
+                deferred(
+                    anchored()
+                        .position(*position)
+                        .anchor(Anchor::TopLeft)
+                        .child(menu.clone()),
+                )
+                .with_priority(1)
+            }))
     }
 }
 
@@ -817,7 +897,7 @@ fn spawn_terminal_view(
     })
 }
 
-fn dispatch_click(window: &mut Window, x: f32, y: f32, cx: &mut App) {
+fn dispatch_click(window: &mut Window, x: f32, y: f32, button: MouseButton, cx: &mut App) {
     let position = gpui::point(gpui::px(x), gpui::px(y));
     let modifiers = gpui::Modifiers::secondary_key(cx);
     window.dispatch_event(
@@ -832,7 +912,7 @@ fn dispatch_click(window: &mut Window, x: f32, y: f32, cx: &mut App) {
         gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
             position,
             modifiers,
-            button: MouseButton::Left,
+            button,
             click_count: 1,
             first_mouse: false,
         }),
@@ -842,7 +922,7 @@ fn dispatch_click(window: &mut Window, x: f32, y: f32, cx: &mut App) {
         gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
             position,
             modifiers,
-            button: MouseButton::Left,
+            button,
             click_count: 1,
         }),
         cx,

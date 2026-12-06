@@ -442,6 +442,25 @@ GPT Image 2.6, Recraft and Nano Banana need a paid plan.
 
 Not done: real signing, notarization, install into `/Applications`.
 
+## M9 status: menus, About, context menu, built, gate met
+
+- Menu bar (`menu.rs`): app menu with About, Services, Hide, Quit; Edit with
+  Copy, Paste, Select All, Clear Screen; Settings with Font Bigger, Font
+  Smaller, Reset Font Size, Light Theme, Dark Theme; Shell with tabs and
+  splits; Window with Minimize and Zoom.
+- `cmd-t` new tab, `cmd-w` close tab, `cmd-n` new window, `cmd-=` and
+  `cmd-shift-=` bigger font, `cmd--` smaller, `cmd-0` reset. Font size steps by
+  1 px between 8 and 40 and is written to `terminal.font_size`; the theme is
+  written to `theme` in `settings.json`, so both survive a restart.
+- About is its own small window with name, version and license.
+- Right click on the terminal opens Copy, Paste, Select All, Clear Screen. A
+  program that asked for mouse reporting keeps the right click for itself.
+- Title bar is 32 px and tabs are square corners.
+- Checked on screen 2026-12-06: menus listed through System Events, Dark Theme
+  applied with the check mark following, `cmd-t` opened a second tab, Close Tab
+  closed it, Select All highlighted the buffer, About window rendered, right
+  click showed the menu with the word under it selected.
+
 ## Still open
 
 1. Divider drag is written but not verified with a real pointer.
