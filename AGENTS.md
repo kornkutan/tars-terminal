@@ -186,6 +186,9 @@ assets -> vendor/zed/assets    symlink, dev builds read assets from the repo roo
 AGENTS.md            this file
 PLAN.md              milestones, keep/drop list, risks
 PATCHES.md           every edit inside vendor/zed
+scripts/bootstrap.sh rebuilds vendor/zed
+scripts/bundle.sh    .app and dmg into target/release/bundle
+scripts/make-icon.py draws resources/icon.png and builds AppIcon.icns
 vendor/zed/          upstream source, sparse checkout, no Cargo.toml (kept as Cargo.toml.upstream)
 apps/tars/           the product crate
   src/main.rs        boot: platform, assets, settings, theme, fonts, window
@@ -194,6 +197,7 @@ apps/tars/           the product crate
   src/pane.rs        tabs and splits
   src/config.rs      settings and keymap paths, rebrand hook
   src/session.rs     JSON session restore
+  resources/         icon.png (the master, edit via scripts/make-icon.py)
 ```
 
 The workspace lives at the repo root, not inside `vendor/zed`, because cargo
@@ -212,7 +216,9 @@ cargo check -p terminal      # base sanity, keep it green
 cargo run -p tars            # the product, dev profile
 cargo run --release -p tars -- --stats
 cargo fmt -p tars
-cargo clippy -p tars -- -D warnings
+cargo clippy -p tars --all-targets -- -D warnings
+cargo test -p tars
+./scripts/bundle.sh            # release build, .app and dmg
 ```
 
 Run cargo from the repo root. Nothing builds from inside `vendor/zed`.

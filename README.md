@@ -6,7 +6,12 @@ A terminal emulator built on Zed's core, with the editor removed. macOS only.
 ./scripts/bootstrap.sh          # fetch vendor/zed at the pinned commit
 cargo run --release -p tars     # the product
 cargo run --release -p tars -- --stats   # boot and frame timings
+./scripts/bundle.sh            # .app and dmg in target/release/bundle
 ```
+
+The bundle is signed ad-hoc, so no Developer ID is needed to build it. On
+another Mac, open it with a right click the first time, or sign it with a real
+certificate.
 
 ## Keys
 
@@ -24,6 +29,8 @@ cargo run --release -p tars -- --stats   # boot and frame timings
 
 `tars -d <path>` (or `--working-directory`) starts the first shell in that
 directory and skips the saved session.
+
+`tars --version` prints the package version.
 
 ## Session
 
