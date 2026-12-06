@@ -11,14 +11,27 @@ pub struct AppView {
 }
 
 impl AppView {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>, startup: Startup) -> Self {
+    pub fn new(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        startup: Startup,
+        window_id: u64,
+        command: Option<String>,
+    ) -> Self {
         let focus_handle = cx.focus_handle();
-        let pane = cx.new(|cx| Pane::new(window, cx, startup));
+        let pane = cx.new(|cx| Pane::new(window, cx, startup, window_id, command));
+        window.on_window_should_close(cx, {
+            let pane = pane.clone();
+            move |_window, cx| {
+                pane.update(cx, |pane, _| pane.forget_session());
+                true
+            }
+        });
         Self { focus_handle, pane }
     }
 
-    pub fn save_session(&self, cx: &App) {
-        self.pane.read(cx).save_session(cx);
+    pub fn save_session(&self, window: &Window, cx: &App) {
+        self.pane.read(cx).save_session(window, cx);
     }
 }
 
@@ -29,7 +42,7 @@ pub fn save_session(cx: &mut App) {
             continue;
         };
         handle
-            .update(cx, |view, _window, cx| view.save_session(cx))
+            .update(cx, |view, window, cx| view.save_session(window, cx))
             .ok();
     }
 }

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::Result;
 use gpui::{
-    App, AppContext, Bounds, KeyBinding, Pixels, Point, TitlebarOptions, WindowBounds,
-    WindowOptions, actions, point, px, size,
+    App, AppContext, Bounds, DisplayId, KeyBinding, Pixels, Point, Size, TitlebarOptions,
+    WindowBounds, WindowOptions, actions, point, px, size,
 };
 use gpui_platform::application;
 
@@ -19,6 +20,8 @@ mod terminal;
 actions!(tars, [Quit, NewWindow]);
 
 static CHECK_FONTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+static WINDOW_ID_SEQ: AtomicU64 = AtomicU64::new(1);
 
 fn main() -> Result<()> {
     let args = Args::parse();
@@ -56,7 +59,7 @@ fn main() -> Result<()> {
                 cx.quit();
             });
             cx.on_action(|_: &NewWindow, cx: &mut App| {
-                if let Err(error) = open_window(cx, pane::Startup::Home) {
+                if let Err(error) = open_window(cx, pane::Startup::Home, None, None, None) {
                     eprintln!("failed to open window: {error:#}");
                 }
             });
@@ -87,9 +90,22 @@ fn main() -> Result<()> {
             }
             cx.bind_keys(user_bindings);
 
-            if let Err(error) = open_window(cx, startup) {
-                eprintln!("failed to open window: {error:#}");
-                cx.quit();
+            let mut command = std::env::var("TARS_COMMAND").ok();
+            let mut startup = Some(startup);
+            let mut opened = 0;
+            for entry in session::load().unwrap_or_default().windows {
+                let start = startup.take().unwrap_or(pane::Startup::RestoreSession);
+                match open_window(cx, start, Some(entry.id), entry.bounds, command.take()) {
+                    Ok(()) => opened += 1,
+                    Err(error) => eprintln!("failed to open window: {error:#}"),
+                }
+            }
+            if opened == 0 {
+                let start = startup.take().unwrap_or(pane::Startup::Home);
+                if let Err(error) = open_window(cx, start, None, None, command.take()) {
+                    eprintln!("failed to open window: {error:#}");
+                    cx.quit();
+                }
             }
             if std::env::var("TARS_HEADLESS").is_err() {
                 cx.activate(true);
@@ -125,6 +141,48 @@ fn window_origin() -> Option<Point<Pixels>> {
     ))
 }
 
+fn open_window_count(cx: &App) -> f32 {
+    cx.windows()
+        .iter()
+        .filter(|handle| handle.downcast::<app::AppView>().is_some())
+        .count() as f32
+}
+
+fn headless_origin(cx: &App) -> Option<Point<Pixels>> {
+    if let Some(origin) = window_origin() {
+        return Some(origin);
+    }
+    let primary = cx.primary_display()?.id();
+    let display = cx
+        .displays()
+        .into_iter()
+        .find(|display| display.id() != primary)?;
+    Some(display.bounds().origin)
+}
+
+fn headless_bounds(cx: &App, size: Size<Pixels>) -> Bounds<Pixels> {
+    let offset = px(40.) * open_window_count(cx);
+    match headless_origin(cx) {
+        Some(origin) => Bounds::new(point(origin.x + offset, origin.y + offset), size),
+        None => Bounds::centered(None, size, cx),
+    }
+}
+
+fn live_display(cx: &App, raw: u64) -> Option<DisplayId> {
+    cx.displays()
+        .into_iter()
+        .map(|display| display.id())
+        .find(|id| u64::from(*id) == raw)
+}
+
+fn next_window_id() -> u64 {
+    let id = WINDOW_ID_SEQ
+        .load(Ordering::Relaxed)
+        .max(session::next_window_id());
+    WINDOW_ID_SEQ.store(id + 1, Ordering::Relaxed);
+    id
+}
+
 fn load_embedded_fonts(cx: &App) {
     let asset_source = cx.asset_source();
     let Ok(font_paths) = asset_source.list("fonts") else {
@@ -151,7 +209,13 @@ fn load_embedded_fonts(cx: &App) {
     }
 }
 
-fn open_window(cx: &mut App, startup: pane::Startup) -> Result<()> {
+fn open_window(
+    cx: &mut App,
+    startup: pane::Startup,
+    window_id: Option<u64>,
+    saved: Option<session::WindowBounds>,
+    command: Option<String>,
+) -> Result<()> {
     if std::env::var("TARS_DEBUG").is_ok() {
         for (index, item) in cx.displays().iter().enumerate() {
             eprintln!(
@@ -161,13 +225,37 @@ fn open_window(cx: &mut App, startup: pane::Startup) -> Result<()> {
             );
         }
     }
-    let size = size(px(1100.), px(700.));
-    let bounds = window_origin()
-        .map(|origin| Bounds::new(origin, size))
-        .unwrap_or_else(|| Bounds::centered(None, size, cx));
+    let id = match window_id {
+        Some(id) => {
+            WINDOW_ID_SEQ.fetch_max(id + 1, Ordering::Relaxed);
+            id
+        }
+        None => next_window_id(),
+    };
+    let default_size = size(px(1100.), px(700.));
+    let headless = std::env::var("TARS_HEADLESS").is_ok();
+    let keep_saved_placement = !headless || std::env::var("TARS_SAVED_BOUNDS").is_ok();
+    let (bounds, display_id) = if keep_saved_placement {
+        let bounds = saved
+            .map(|saved| {
+                Bounds::new(
+                    point(px(saved.x as f32), px(saved.y as f32)),
+                    size(px(saved.width as f32), px(saved.height as f32)),
+                )
+            })
+            .or_else(|| window_origin().map(|origin| Bounds::new(origin, default_size)))
+            .unwrap_or_else(|| Bounds::centered(None, default_size, cx));
+        let display_id = saved
+            .and_then(|saved| saved.display_id)
+            .and_then(|raw| live_display(cx, raw));
+        (bounds, display_id)
+    } else {
+        (headless_bounds(cx, default_size), None)
+    };
     let handle = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
+            display_id,
             titlebar: Some(TitlebarOptions {
                 title: Some("TARS Terminal".into()),
                 appears_transparent: true,
@@ -175,7 +263,7 @@ fn open_window(cx: &mut App, startup: pane::Startup) -> Result<()> {
             }),
             ..Default::default()
         },
-        |window, cx| cx.new(|cx| app::AppView::new(window, cx, startup)),
+        |window, cx| cx.new(|cx| app::AppView::new(window, cx, startup, id, command)),
     )?;
     handle.update(cx, |_, window, _| window.activate_window())?;
     Ok(())

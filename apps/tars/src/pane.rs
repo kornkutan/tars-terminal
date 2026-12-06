@@ -11,7 +11,7 @@ use gpui::{
 use theme::ActiveTheme;
 use util::paths::home_dir;
 
-use crate::session::{self, Session};
+use crate::session::{self, SavedWindow, Session, WindowBounds};
 use crate::terminal::TerminalView;
 
 actions!(
@@ -255,6 +255,7 @@ impl Render for DividerPreview {
 }
 
 pub struct Pane {
+    window_id: u64,
     root: PaneNode,
     focused: NodePath,
     /// Body bounds of every leaf, recorded by the last paint.
@@ -265,20 +266,27 @@ pub struct Pane {
 }
 
 impl Pane {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>, startup: Startup) -> Self {
+    pub fn new(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        startup: Startup,
+        window_id: u64,
+        command: Option<String>,
+    ) -> Self {
         let mut this = Self {
+            window_id,
             root: PaneNode::empty(),
             focused: NodePath::root(),
             leaf_bounds: Vec::new(),
             window_title: String::new(),
             _save_task: None,
         };
-        let command = std::env::var("TARS_COMMAND").ok();
         this.open_start(startup, command, window, cx);
         this.spawn_debug_tabs(window, cx);
         this.spawn_debug_splits(window, cx);
         this.spawn_debug_focus(window, cx);
         this.spawn_debug_keys(window, cx);
+        this.spawn_debug_windows(window, cx);
         this
     }
 
@@ -306,9 +314,14 @@ impl Pane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let session = session::load().filter(|session| session.tab_count() > 0);
+        let session = session::load()
+            .and_then(|file| {
+                file.window(self.window_id)
+                    .map(|saved| saved.session.clone())
+            })
+            .filter(|session| session.tab_count() > 0);
         let Some(session) = session else {
-            debug_session("nothing to restore");
+            debug_session(&format!("nothing to restore for window {}", self.window_id));
             return false;
         };
         self.restore(session, command, window, cx);
@@ -329,7 +342,8 @@ impl Pane {
         if std::env::var("TARS_DEBUG").is_ok() {
             let (panes, tabs) = count_panes(&self.root);
             eprintln!(
-                "[debug] session restored {panes} panes {tabs} tabs from {}",
+                "[debug] session restored window {}: {panes} panes {tabs} tabs from {}",
+                self.window_id,
                 session::path().display()
             );
         }
@@ -344,14 +358,57 @@ impl Pane {
         }
     }
 
-    pub fn save_session(&self, cx: &App) {
-        session::save(&self.snapshot(cx));
+    pub fn save_session(&self, window: &Window, cx: &App) {
+        let session = self.snapshot(cx);
+        if session.tab_count() == 0 {
+            return;
+        }
+        let bounds = window.bounds();
+        let display_id = window.display(cx).map(|display| u64::from(display.id()));
+        let saved = SavedWindow {
+            id: self.window_id,
+            bounds: Some(
+                WindowBounds::new(
+                    f32::from(bounds.origin.x),
+                    f32::from(bounds.origin.y),
+                    f32::from(bounds.size.width),
+                    f32::from(bounds.size.height),
+                )
+                .on_display(display_id),
+            ),
+            session,
+        };
+        let file = session::save_window(saved);
+        if std::env::var("TARS_DEBUG").is_ok() {
+            let (panes, tabs) = count_panes(&self.root);
+            match file {
+                Some(file) => eprintln!(
+                    "[debug] session saved window {}: {panes} panes {tabs} tabs, {} windows",
+                    self.window_id,
+                    file.windows.len()
+                ),
+                None => eprintln!("[debug] session not saved for window {}", self.window_id),
+            }
+        }
+    }
+
+    pub fn forget_session(&self) {
+        let Some(file) = session::forget_window(self.window_id) else {
+            return;
+        };
+        if std::env::var("TARS_DEBUG").is_ok() {
+            eprintln!(
+                "[debug] session forgot window {}, {} windows left",
+                self.window_id,
+                file.windows.len()
+            );
+        }
     }
 
     fn schedule_session_save(&mut self, window: &Window, cx: &mut Context<Self>) {
         self._save_task = Some(cx.spawn_in(window, async move |pane, cx| {
             cx.background_executor().timer(SESSION_SAVE_DELAY).await;
-            pane.update_in(cx, |pane, _window, cx| pane.save_session(cx))
+            pane.update_in(cx, |pane, window, cx| pane.save_session(window, cx))
                 .ok();
         }));
     }
@@ -672,7 +729,7 @@ impl Pane {
                         .filter(|handle| handle.downcast::<crate::app::AppView>().is_some())
                         .count()
                         <= 1;
-                    self.save_session(cx);
+                    self.forget_session();
                     window.remove_window();
                     if last {
                         crate::stats::report();
@@ -923,6 +980,32 @@ impl Pane {
                     .update(|window, cx| window.dispatch_keystroke(key, cx))
                     .is_err()
                 {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn spawn_debug_windows(&self, window: &Window, cx: &mut Context<Self>) {
+        let Ok(requested) = std::env::var("TARS_WINDOWS") else {
+            return;
+        };
+        let Ok(requested) = requested.parse::<usize>() else {
+            return;
+        };
+        if cx.windows().len() > 1 {
+            return;
+        }
+        cx.spawn_in(window, async move |_pane, cx| {
+            cx.background_executor().timer(Duration::from_secs(2)).await;
+            let open = cx
+                .update(|_window, cx| crate::open_window_count(cx))
+                .unwrap_or(0.) as usize;
+            for _ in open..requested {
+                let opened = cx
+                    .update(|_window, cx| crate::open_window(cx, Startup::Home, None, None, None));
+                if opened.is_err() {
                     break;
                 }
             }
@@ -1389,6 +1472,7 @@ mod tests {
 
     fn pane_with(leaves: Vec<(NodePath, [f32; 4])>) -> Pane {
         Pane {
+            window_id: 1,
             root: PaneNode::empty(),
             focused: NodePath::root(),
             leaf_bounds: leaves
