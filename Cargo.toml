@@ -2,99 +2,16 @@
 resolver = "2"
 members = [
     "apps/tars",
-    "vendor/zed/crates/acp_thread",
-    "vendor/zed/crates/acp_tools",
-    "vendor/zed/crates/action_log",
-    "vendor/zed/crates/activity_indicator",
-    "vendor/zed/crates/agent",
-    "vendor/zed/crates/agent_servers",
-    "vendor/zed/crates/agent_settings",
-    "vendor/zed/crates/agent_skills",
-    "vendor/zed/crates/agent_ui",
-    "vendor/zed/crates/agent_ui_benchmarks",
-    "vendor/zed/crates/ai_onboarding",
-    "vendor/zed/crates/anthropic",
     "vendor/zed/crates/askpass",
     "vendor/zed/crates/assets",
-    "vendor/zed/crates/audio",
-    "vendor/zed/crates/auto_update",
-    "vendor/zed/crates/auto_update_helper",
-    "vendor/zed/crates/auto_update_ui",
-    "vendor/zed/crates/aws_http_client",
-    "vendor/zed/crates/bedrock",
     "vendor/zed/crates/bench_metrics",
-    "vendor/zed/crates/benchmarks",
-    "vendor/zed/crates/breadcrumbs",
-    "vendor/zed/crates/buffer_diff",
-    "vendor/zed/crates/call",
-    "vendor/zed/crates/call_hierarchy",
-    "vendor/zed/crates/channel",
-    "vendor/zed/crates/cli",
-    "vendor/zed/crates/client",
     "vendor/zed/crates/clock",
-    "vendor/zed/crates/cloud_api_client",
-    "vendor/zed/crates/cloud_api_types",
     "vendor/zed/crates/cloud_llm_client",
-    "vendor/zed/crates/codestral",
-    "vendor/zed/crates/collab",
-    "vendor/zed/crates/collab_ui",
     "vendor/zed/crates/collections",
-    "vendor/zed/crates/command_palette",
-    "vendor/zed/crates/command_palette_hooks",
     "vendor/zed/crates/component",
-    "vendor/zed/crates/component_preview",
-    "vendor/zed/crates/context_server",
-    "vendor/zed/crates/copilot",
-    "vendor/zed/crates/copilot_chat",
-    "vendor/zed/crates/crashes",
-    "vendor/zed/crates/credentials_provider",
-    "vendor/zed/crates/dap",
-    "vendor/zed/crates/dap_adapters",
-    "vendor/zed/crates/db",
-    "vendor/zed/crates/debug_adapter_extension",
-    "vendor/zed/crates/debugger_tools",
-    "vendor/zed/crates/debugger_ui",
-    "vendor/zed/crates/deepseek",
-    "vendor/zed/crates/dev_container",
-    "vendor/zed/crates/diagnostics",
-    "vendor/zed/crates/docs_preprocessor",
-    "vendor/zed/crates/edit_prediction",
-    "vendor/zed/crates/edit_prediction_cli",
-    "vendor/zed/crates/edit_prediction_context",
-    "vendor/zed/crates/edit_prediction_metrics",
-    "vendor/zed/crates/edit_prediction_types",
-    "vendor/zed/crates/edit_prediction_ui",
-    "vendor/zed/crates/editor",
-    "vendor/zed/crates/editor_benchmarks",
-    "vendor/zed/crates/encoding_selector",
-    "vendor/zed/crates/env_var",
-    "vendor/zed/crates/etw_tracing",
-    "vendor/zed/crates/eval_cli",
-    "vendor/zed/crates/eval_utils",
-    "vendor/zed/crates/explorer_command_injector",
-    "vendor/zed/crates/extension",
-    "vendor/zed/crates/extension_api",
-    "vendor/zed/crates/extension_cli",
-    "vendor/zed/crates/extension_host",
-    "vendor/zed/crates/extension_suggest",
-    "vendor/zed/crates/extensions_ui",
-    "vendor/zed/crates/feature_flags",
-    "vendor/zed/crates/feature_flags_macros",
-    "vendor/zed/crates/feedback",
     "vendor/zed/crates/file_content",
-    "vendor/zed/crates/file_finder",
-    "vendor/zed/crates/file_icons",
     "vendor/zed/crates/fs",
-    "vendor/zed/crates/fs_benchmarks",
-    "vendor/zed/crates/fuzzy",
-    "vendor/zed/crates/fuzzy_nucleo",
     "vendor/zed/crates/git",
-    "vendor/zed/crates/git_hosting_providers",
-    "vendor/zed/crates/git_ui",
-    "vendor/zed/crates/git_ui_core",
-    "vendor/zed/crates/github_releases",
-    "vendor/zed/crates/go_to_line",
-    "vendor/zed/crates/google_ai",
     "vendor/zed/crates/gpui",
     "vendor/zed/crates/gpui_apple",
     "vendor/zed/crates/gpui_ios",
@@ -103,168 +20,49 @@ members = [
     "vendor/zed/crates/gpui_macros",
     "vendor/zed/crates/gpui_platform",
     "vendor/zed/crates/gpui_shared_string",
-    "vendor/zed/crates/gpui_tokio",
     "vendor/zed/crates/gpui_util",
     "vendor/zed/crates/gpui_web",
     "vendor/zed/crates/gpui_wgpu",
     "vendor/zed/crates/gpui_windows",
-    "vendor/zed/crates/grammars",
-    "vendor/zed/crates/hang_telemetry",
-    "vendor/zed/crates/html_to_markdown",
     "vendor/zed/crates/http_client",
     "vendor/zed/crates/http_client_tls",
-    "vendor/zed/crates/http_proxy",
     "vendor/zed/crates/icons",
-    "vendor/zed/crates/image_viewer",
-    "vendor/zed/crates/input_latency_ui",
-    "vendor/zed/crates/inspector_ui",
-    "vendor/zed/crates/install_cli",
-    "vendor/zed/crates/journal",
-    "vendor/zed/crates/json_schema_store",
-    "vendor/zed/crates/keymap_editor",
-    "vendor/zed/crates/language",
-    "vendor/zed/crates/language_core",
-    "vendor/zed/crates/language_detection",
-    "vendor/zed/crates/language_extension",
-    "vendor/zed/crates/language_model",
     "vendor/zed/crates/language_model_core",
-    "vendor/zed/crates/language_model_selector",
-    "vendor/zed/crates/language_models",
-    "vendor/zed/crates/language_models_cloud",
-    "vendor/zed/crates/language_onboarding",
-    "vendor/zed/crates/language_selector",
-    "vendor/zed/crates/language_tools",
-    "vendor/zed/crates/languages",
-    "vendor/zed/crates/line_ending_selector",
-    "vendor/zed/crates/livekit_api",
-    "vendor/zed/crates/livekit_client",
-    "vendor/zed/crates/llama_cpp",
-    "vendor/zed/crates/lmstudio",
-    "vendor/zed/crates/lsp",
-    "vendor/zed/crates/lsp_command_selector",
-    "vendor/zed/crates/lsp_locations",
-    "vendor/zed/crates/markdown",
-    "vendor/zed/crates/markdown_preview",
     "vendor/zed/crates/menu",
-    "vendor/zed/crates/mermaid_render",
     "vendor/zed/crates/migrator",
-    "vendor/zed/crates/miniprofiler_ui",
-    "vendor/zed/crates/mistral",
-    "vendor/zed/crates/multi_buffer",
     "vendor/zed/crates/net",
-    "vendor/zed/crates/node_runtime",
-    "vendor/zed/crates/notifications",
-    "vendor/zed/crates/oauth_callback_server",
-    "vendor/zed/crates/ollama",
-    "vendor/zed/crates/onboarding",
-    "vendor/zed/crates/open_ai",
-    "vendor/zed/crates/open_path_prompt",
-    "vendor/zed/crates/open_router",
-    "vendor/zed/crates/openai_subscribed",
-    "vendor/zed/crates/opencode",
-    "vendor/zed/crates/outline",
-    "vendor/zed/crates/outline_panel",
     "vendor/zed/crates/path",
     "vendor/zed/crates/paths",
-    "vendor/zed/crates/picker",
-    "vendor/zed/crates/picker_preview",
-    "vendor/zed/crates/platform_title_bar",
-    "vendor/zed/crates/prettier",
-    "vendor/zed/crates/project",
-    "vendor/zed/crates/project_benchmarks",
-    "vendor/zed/crates/project_panel",
-    "vendor/zed/crates/project_symbols",
-    "vendor/zed/crates/project_bookmarks",
-    "vendor/zed/crates/prompt_store",
     "vendor/zed/crates/proto",
-    "vendor/zed/crates/proxy_handshake",
-    "vendor/zed/crates/recent_projects",
     "vendor/zed/crates/refineable",
     "vendor/zed/crates/refineable/derive_refineable",
     "vendor/zed/crates/release_channel",
-    "vendor/zed/crates/remote",
-    "vendor/zed/crates/remote_connection",
-    "vendor/zed/crates/remote_server",
-    "vendor/zed/crates/repl",
     "vendor/zed/crates/reqwest_client",
     "vendor/zed/crates/rope",
-    "vendor/zed/crates/rpc",
-    "vendor/zed/crates/sandbox",
-    "vendor/zed/crates/sandbox_linux",
     "vendor/zed/crates/scheduler",
-    "vendor/zed/crates/schema_generator",
-    "vendor/zed/crates/search",
-    "vendor/zed/crates/session",
     "vendor/zed/crates/settings",
     "vendor/zed/crates/settings_content",
     "vendor/zed/crates/settings_json",
     "vendor/zed/crates/settings_macros",
-    "vendor/zed/crates/settings_profile_selector",
-    "vendor/zed/crates/settings_ui",
-    "vendor/zed/crates/shell_command_parser",
-    "vendor/zed/crates/sidebar",
-    "vendor/zed/crates/snippet",
-    "vendor/zed/crates/snippet_provider",
-    "vendor/zed/crates/snippets_ui",
-    "vendor/zed/crates/sqlez",
-    "vendor/zed/crates/sqlez_macros",
-    "vendor/zed/crates/streaming_diff",
     "vendor/zed/crates/sum_tree",
-    "vendor/zed/crates/svg_preview",
     "vendor/zed/crates/syntax_theme",
-    "vendor/zed/crates/system_specs",
-    "vendor/zed/crates/tab_switcher",
-    "vendor/zed/crates/tabular_data_preview",
     "vendor/zed/crates/task",
-    "vendor/zed/crates/tasks_ui",
     "vendor/zed/crates/telemetry",
     "vendor/zed/crates/telemetry_events",
     "vendor/zed/crates/terminal",
-    "vendor/zed/crates/terminal_view",
     "vendor/zed/crates/text",
     "vendor/zed/crates/theme",
-    "vendor/zed/crates/theme_extension",
-    "vendor/zed/crates/theme_importer",
-    "vendor/zed/crates/theme_selector",
     "vendor/zed/crates/theme_settings",
-    "vendor/zed/crates/time_format",
-    "vendor/zed/crates/title_bar",
-    "vendor/zed/crates/toolchain_selector",
     "vendor/zed/crates/ui",
-    "vendor/zed/crates/ui_input",
     "vendor/zed/crates/ui_macros",
-    "vendor/zed/crates/ui_prompt",
     "vendor/zed/crates/util",
     "vendor/zed/crates/util_macros",
-    "vendor/zed/crates/vim",
-    "vendor/zed/crates/vim_mode_setting",
-    "vendor/zed/crates/watch",
-    "vendor/zed/crates/web_search",
-    "vendor/zed/crates/web_search_providers",
-    "vendor/zed/crates/which_key",
-    "vendor/zed/crates/windows_resources",
-    "vendor/zed/crates/workspace",
-    "vendor/zed/crates/worktree",
-    "vendor/zed/crates/worktree_benchmarks",
-    "vendor/zed/crates/x_ai",
-    "vendor/zed/crates/x_ai_subscribed",
-    "vendor/zed/crates/zed",
     "vendor/zed/crates/zed_actions",
-    "vendor/zed/crates/zed_credentials_provider",
-    "vendor/zed/crates/zed_env_vars",
     "vendor/zed/crates/zeta_prompt",
     "vendor/zed/crates/zlog",
-    "vendor/zed/crates/zlog_settings",
     "vendor/zed/crates/ztracing",
     "vendor/zed/crates/ztracing_macro",
-    "vendor/zed/extensions/glsl",
-    "vendor/zed/extensions/html",
-    "vendor/zed/extensions/proto",
-    "vendor/zed/extensions/test-extension",
-    "vendor/zed/tooling/compliance",
-    "vendor/zed/tooling/crates_io_client",
     "vendor/zed/tooling/perf",
-    "vendor/zed/tooling/xtask",
 ]
 default-members = ["apps/tars"]
 
@@ -273,97 +71,21 @@ publish = false
 edition = "2024"
 
 [workspace.dependencies]
-
 #
 # Workspace member crates
 #
 
-acp_thread = { path = "vendor/zed/crates/acp_thread" }
-acp_tools = { path = "vendor/zed/crates/acp_tools" }
-action_log = { path = "vendor/zed/crates/action_log" }
-activity_indicator = { path = "vendor/zed/crates/activity_indicator" }
-agent = { path = "vendor/zed/crates/agent" }
-agent_servers = { path = "vendor/zed/crates/agent_servers" }
-agent_settings = { path = "vendor/zed/crates/agent_settings" }
-agent_skills = { path = "vendor/zed/crates/agent_skills" }
-agent_ui = { path = "vendor/zed/crates/agent_ui" }
-ai_onboarding = { path = "vendor/zed/crates/ai_onboarding" }
-anthropic = { path = "vendor/zed/crates/anthropic" }
 askpass = { path = "vendor/zed/crates/askpass" }
 assets = { path = "vendor/zed/crates/assets" }
-audio = { path = "vendor/zed/crates/audio" }
 bench_metrics = { path = "vendor/zed/crates/bench_metrics" }
-auto_update = { path = "vendor/zed/crates/auto_update" }
-auto_update_ui = { path = "vendor/zed/crates/auto_update_ui" }
-aws_http_client = { path = "vendor/zed/crates/aws_http_client" }
-bedrock = { path = "vendor/zed/crates/bedrock" }
-breadcrumbs = { path = "vendor/zed/crates/breadcrumbs" }
-buffer_diff = { path = "vendor/zed/crates/buffer_diff" }
-call = { path = "vendor/zed/crates/call" }
-call_hierarchy = { path = "vendor/zed/crates/call_hierarchy" }
-channel = { path = "vendor/zed/crates/channel" }
-cli = { path = "vendor/zed/crates/cli", default-features = false }
-client = { path = "vendor/zed/crates/client" }
 clock = { path = "vendor/zed/crates/clock" }
-cloud_api_client = { path = "vendor/zed/crates/cloud_api_client" }
-cloud_api_types = { path = "vendor/zed/crates/cloud_api_types" }
 cloud_llm_client = { path = "vendor/zed/crates/cloud_llm_client" }
-codestral = { path = "vendor/zed/crates/codestral" }
-collab = { path = "vendor/zed/crates/collab" }
-collab_ui = { path = "vendor/zed/crates/collab_ui" }
 collections = { path = "vendor/zed/crates/collections", version = "0.1.0" }
-command_palette = { path = "vendor/zed/crates/command_palette" }
-command_palette_hooks = { path = "vendor/zed/crates/command_palette_hooks" }
-compliance = { path = "vendor/zed/tooling/compliance" }
 component = { path = "vendor/zed/crates/component" }
-component_preview = { path = "vendor/zed/crates/component_preview" }
-context_server = { path = "vendor/zed/crates/context_server" }
-copilot = { path = "vendor/zed/crates/copilot" }
-copilot_chat = { path = "vendor/zed/crates/copilot_chat" }
-copilot_ui = { path = "vendor/zed/crates/copilot_ui" }
-crashes = { path = "vendor/zed/crates/crashes" }
-crates_io_client = { path = "vendor/zed/tooling/crates_io_client" }
-credentials_provider = { path = "vendor/zed/crates/credentials_provider" }
-dap = { path = "vendor/zed/crates/dap" }
-dap_adapters = { path = "vendor/zed/crates/dap_adapters" }
-db = { path = "vendor/zed/crates/db" }
-debug_adapter_extension = { path = "vendor/zed/crates/debug_adapter_extension" }
-debugger_tools = { path = "vendor/zed/crates/debugger_tools" }
-debugger_ui = { path = "vendor/zed/crates/debugger_ui" }
-deepseek = { path = "vendor/zed/crates/deepseek" }
 derive_refineable = { path = "vendor/zed/crates/refineable/derive_refineable" }
-dev_container = { path = "vendor/zed/crates/dev_container" }
-diagnostics = { path = "vendor/zed/crates/diagnostics" }
-edit_prediction = { path = "vendor/zed/crates/edit_prediction" }
-edit_prediction_context = { path = "vendor/zed/crates/edit_prediction_context" }
-edit_prediction_metrics = { path = "vendor/zed/crates/edit_prediction_metrics", features = ["tree-sitter"] }
-edit_prediction_types = { path = "vendor/zed/crates/edit_prediction_types" }
-edit_prediction_ui = { path = "vendor/zed/crates/edit_prediction_ui" }
-editor = { path = "vendor/zed/crates/editor" }
-encoding_selector = { path = "vendor/zed/crates/encoding_selector" }
-env_var = { path = "vendor/zed/crates/env_var" }
-etw_tracing = { path = "vendor/zed/crates/etw_tracing" }
-eval_utils = { path = "vendor/zed/crates/eval_utils" }
-extension = { path = "vendor/zed/crates/extension" }
-extension_host = { path = "vendor/zed/crates/extension_host" }
-extension_suggest = { path = "vendor/zed/crates/extension_suggest" }
-extensions_ui = { path = "vendor/zed/crates/extensions_ui" }
-feature_flags = { path = "vendor/zed/crates/feature_flags" }
-feature_flags_macros = { path = "vendor/zed/crates/feature_flags_macros" }
-feedback = { path = "vendor/zed/crates/feedback" }
 file_content = { path = "vendor/zed/crates/file_content" }
-file_finder = { path = "vendor/zed/crates/file_finder" }
-file_icons = { path = "vendor/zed/crates/file_icons" }
 fs = { path = "vendor/zed/crates/fs" }
-fuzzy = { path = "vendor/zed/crates/fuzzy" }
-fuzzy_nucleo = { path = "vendor/zed/crates/fuzzy_nucleo" }
 git = { path = "vendor/zed/crates/git" }
-git_hosting_providers = { path = "vendor/zed/crates/git_hosting_providers" }
-git_ui = { path = "vendor/zed/crates/git_ui" }
-git_ui_core = { path = "vendor/zed/crates/git_ui_core" }
-github_releases = { path = "vendor/zed/crates/github_releases" }
-go_to_line = { path = "vendor/zed/crates/go_to_line" }
-google_ai = { path = "vendor/zed/crates/google_ai" }
 gpui = { path = "vendor/zed/crates/gpui", default-features = false }
 gpui_apple = { path = "vendor/zed/crates/gpui_apple" }
 gpui_ios = { path = "vendor/zed/crates/gpui_ios" }
@@ -372,154 +94,46 @@ gpui_macos = { path = "vendor/zed/crates/gpui_macos", default-features = false }
 gpui_macros = { path = "vendor/zed/crates/gpui_macros" }
 gpui_platform = { path = "vendor/zed/crates/gpui_platform", default-features = false }
 gpui_shared_string = { path = "vendor/zed/crates/gpui_shared_string" }
-gpui_tokio = { path = "vendor/zed/crates/gpui_tokio" }
 gpui_util = { path = "vendor/zed/crates/gpui_util" }
 gpui_web = { path = "vendor/zed/crates/gpui_web", default-features = false }
 gpui_wgpu = { path = "vendor/zed/crates/gpui_wgpu" }
 gpui_windows = { path = "vendor/zed/crates/gpui_windows", default-features = false }
-grammars = { path = "vendor/zed/crates/grammars" }
-hang_telemetry = { path = "vendor/zed/crates/hang_telemetry" }
-html_to_markdown = { path = "vendor/zed/crates/html_to_markdown" }
 http_client = { path = "vendor/zed/crates/http_client" }
 http_client_tls = { path = "vendor/zed/crates/http_client_tls" }
-http_proxy = { path = "vendor/zed/crates/http_proxy" }
 icons = { path = "vendor/zed/crates/icons" }
-image_viewer = { path = "vendor/zed/crates/image_viewer" }
-input_latency_ui = { path = "vendor/zed/crates/input_latency_ui" }
-inspector_ui = { path = "vendor/zed/crates/inspector_ui" }
-install_cli = { path = "vendor/zed/crates/install_cli" }
-journal = { path = "vendor/zed/crates/journal" }
-json_schema_store = { path = "vendor/zed/crates/json_schema_store" }
-keymap_editor = { path = "vendor/zed/crates/keymap_editor" }
-language = { path = "vendor/zed/crates/language" }
-language_core = { path = "vendor/zed/crates/language_core" }
-language_detection = { path = "vendor/zed/crates/language_detection" }
-language_extension = { path = "vendor/zed/crates/language_extension" }
-language_model = { path = "vendor/zed/crates/language_model" }
 language_model_core = { path = "vendor/zed/crates/language_model_core" }
-language_model_selector = { path = "vendor/zed/crates/language_model_selector" }
-language_models = { path = "vendor/zed/crates/language_models" }
-language_models_cloud = { path = "vendor/zed/crates/language_models_cloud" }
-language_onboarding = { path = "vendor/zed/crates/language_onboarding" }
-language_selector = { path = "vendor/zed/crates/language_selector" }
-language_tools = { path = "vendor/zed/crates/language_tools" }
-languages = { path = "vendor/zed/crates/languages" }
-line_ending_selector = { path = "vendor/zed/crates/line_ending_selector" }
-livekit_api = { path = "vendor/zed/crates/livekit_api" }
-livekit_client = { path = "vendor/zed/crates/livekit_client" }
-llama_cpp = { path = "vendor/zed/crates/llama_cpp" }
-lmstudio = { path = "vendor/zed/crates/lmstudio" }
-lsp = { path = "vendor/zed/crates/lsp" }
-lsp_command_selector = { path = "vendor/zed/crates/lsp_command_selector" }
-lsp_locations = { path = "vendor/zed/crates/lsp_locations" }
-markdown = { path = "vendor/zed/crates/markdown" }
-markdown_preview = { path = "vendor/zed/crates/markdown_preview" }
 menu = { path = "vendor/zed/crates/menu" }
-mermaid_render = { path = "vendor/zed/crates/mermaid_render" }
 migrator = { path = "vendor/zed/crates/migrator" }
-miniprofiler_ui = { path = "vendor/zed/crates/miniprofiler_ui" }
-mistral = { path = "vendor/zed/crates/mistral" }
-multi_buffer = { path = "vendor/zed/crates/multi_buffer" }
 net = { path = "vendor/zed/crates/net" }
-node_runtime = { path = "vendor/zed/crates/node_runtime" }
-notifications = { path = "vendor/zed/crates/notifications" }
-oauth_callback_server = { path = "vendor/zed/crates/oauth_callback_server" }
-ollama = { path = "vendor/zed/crates/ollama" }
-onboarding = { path = "vendor/zed/crates/onboarding" }
-open_ai = { path = "vendor/zed/crates/open_ai" }
-open_path_prompt = { path = "vendor/zed/crates/open_path_prompt" }
-open_router = { path = "vendor/zed/crates/open_router", features = ["schemars"] }
-openai_subscribed = { path = "vendor/zed/crates/openai_subscribed" }
-opencode = { path = "vendor/zed/crates/opencode" }
-outline = { path = "vendor/zed/crates/outline" }
-outline_panel = { path = "vendor/zed/crates/outline_panel" }
 path = { path = "vendor/zed/crates/path" }
 paths = { path = "vendor/zed/crates/paths" }
 perf = { path = "vendor/zed/tooling/perf", default-features = false }
-picker = { path = "vendor/zed/crates/picker" }
-picker_preview = { path = "vendor/zed/crates/picker_preview" }
-platform_title_bar = { path = "vendor/zed/crates/platform_title_bar" }
-prettier = { path = "vendor/zed/crates/prettier" }
-project = { path = "vendor/zed/crates/project" }
-project_panel = { path = "vendor/zed/crates/project_panel" }
-project_symbols = { path = "vendor/zed/crates/project_symbols" }
-project_bookmarks = { path = "vendor/zed/crates/project_bookmarks" }
-prompt_store = { path = "vendor/zed/crates/prompt_store" }
 proto = { path = "vendor/zed/crates/proto" }
-proxy_handshake = { path = "vendor/zed/crates/proxy_handshake" }
-recent_projects = { path = "vendor/zed/crates/recent_projects" }
 refineable = { path = "vendor/zed/crates/refineable" }
 release_channel = { path = "vendor/zed/crates/release_channel" }
-remote = { path = "vendor/zed/crates/remote" }
-remote_connection = { path = "vendor/zed/crates/remote_connection" }
-remote_server = { path = "vendor/zed/crates/remote_server" }
-repl = { path = "vendor/zed/crates/repl" }
 reqwest_client = { path = "vendor/zed/crates/reqwest_client" }
-rodio = { git = "https://github.com/RustAudio/rodio", rev = "3ee9745862279ce1d18db593155016e7ce024aeb", default-features = false, features = ["wav", "playback", "wav_output", "recording"] }
 rope = { path = "vendor/zed/crates/rope" }
-rpc = { path = "vendor/zed/crates/rpc" }
-sandbox = { path = "vendor/zed/crates/sandbox" }
-sandbox_linux = { path = "vendor/zed/crates/sandbox_linux" }
 scheduler = { path = "vendor/zed/crates/scheduler" }
-search = { path = "vendor/zed/crates/search" }
-session = { path = "vendor/zed/crates/session" }
 settings = { path = "vendor/zed/crates/settings" }
 settings_content = { path = "vendor/zed/crates/settings_content" }
 settings_json = { path = "vendor/zed/crates/settings_json", default-features = false }
 settings_macros = { path = "vendor/zed/crates/settings_macros" }
-settings_profile_selector = { path = "vendor/zed/crates/settings_profile_selector" }
-settings_ui = { path = "vendor/zed/crates/settings_ui" }
-shell_command_parser = { path = "vendor/zed/crates/shell_command_parser" }
-sidebar = { path = "vendor/zed/crates/sidebar" }
-snippet = { path = "vendor/zed/crates/snippet" }
-snippet_provider = { path = "vendor/zed/crates/snippet_provider" }
-snippets_ui = { path = "vendor/zed/crates/snippets_ui" }
-sqlez = { path = "vendor/zed/crates/sqlez" }
-sqlez_macros = { path = "vendor/zed/crates/sqlez_macros" }
-streaming_diff = { path = "vendor/zed/crates/streaming_diff" }
 sum_tree = { path = "vendor/zed/crates/sum_tree" }
-svg_preview = { path = "vendor/zed/crates/svg_preview" }
 syntax_theme = { path = "vendor/zed/crates/syntax_theme" }
-system_specs = { path = "vendor/zed/crates/system_specs" }
-tab_switcher = { path = "vendor/zed/crates/tab_switcher" }
-tabular_data_preview = { path = "vendor/zed/crates/tabular_data_preview"}
 task = { path = "vendor/zed/crates/task" }
-tasks_ui = { path = "vendor/zed/crates/tasks_ui" }
 telemetry = { path = "vendor/zed/crates/telemetry" }
 telemetry_events = { path = "vendor/zed/crates/telemetry_events" }
 terminal = { path = "vendor/zed/crates/terminal" }
-terminal_view = { path = "vendor/zed/crates/terminal_view" }
 text = { path = "vendor/zed/crates/text" }
 theme = { path = "vendor/zed/crates/theme" }
-theme_extension = { path = "vendor/zed/crates/theme_extension" }
-theme_selector = { path = "vendor/zed/crates/theme_selector" }
 theme_settings = { path = "vendor/zed/crates/theme_settings" }
-time_format = { path = "vendor/zed/crates/time_format" }
-title_bar = { path = "vendor/zed/crates/title_bar" }
-toolchain_selector = { path = "vendor/zed/crates/toolchain_selector" }
 ui = { path = "vendor/zed/crates/ui" }
-ui_input = { path = "vendor/zed/crates/ui_input" }
 ui_macros = { path = "vendor/zed/crates/ui_macros" }
-ui_prompt = { path = "vendor/zed/crates/ui_prompt" }
 util = { path = "vendor/zed/crates/util" }
 util_macros = { path = "vendor/zed/crates/util_macros" }
-vim = { path = "vendor/zed/crates/vim" }
-vim_mode_setting = { path = "vendor/zed/crates/vim_mode_setting" }
-watch = { path = "vendor/zed/crates/watch" }
-web_search = { path = "vendor/zed/crates/web_search" }
-web_search_providers = { path = "vendor/zed/crates/web_search_providers" }
-which_key = { path = "vendor/zed/crates/which_key" }
-windows_resources = { path = "vendor/zed/crates/windows_resources" }
-workspace = { path = "vendor/zed/crates/workspace" }
-worktree = { path = "vendor/zed/crates/worktree" }
-x_ai = { path = "vendor/zed/crates/x_ai" }
-x_ai_subscribed = { path = "vendor/zed/crates/x_ai_subscribed" }
 zed_actions = { path = "vendor/zed/crates/zed_actions" }
-zed_credentials_provider = { path = "vendor/zed/crates/zed_credentials_provider" }
-zed_env_vars = { path = "vendor/zed/crates/zed_env_vars" }
 zeta_prompt = { path = "vendor/zed/crates/zeta_prompt" }
 zlog = { path = "vendor/zed/crates/zlog" }
-zlog_settings = { path = "vendor/zed/crates/zlog_settings" }
 ztracing = { path = "vendor/zed/crates/ztracing" }
 ztracing_macro = { path = "vendor/zed/crates/ztracing_macro" }
 
@@ -531,12 +145,8 @@ accesskit = { version = "0.24.0", features = ["enumn"] }
 accesskit_macos = "0.26.0"
 accesskit_unix = "0.22"
 accesskit_windows = "0.34"
-agent-client-protocol = { version = "=5.5.1", features = ["schemars", "unstable", "unstable_protocol_v2"] }
-aho-corasick = "1.1"
 alacritty_terminal = { git = "https://github.com/zed-industries/alacritty", rev = "4c129667ce56611becdc82de6e28218c80e2e88f" }
-any_vec = "0.14"
 anyhow = "1.0.86"
-arc-swap = "1.9.0"
 ashpd = { version = "0.13", default-features = false, features = [
     "async-io",
     "inhibit",
@@ -545,117 +155,56 @@ ashpd = { version = "0.13", default-features = false, features = [
     "settings"
 ] }
 async-channel = { version = "2.5", default-features = false }
-async-compat = "0.2.1"
-async-compression = { version = "0.4", features = ["bzip2", "gzip", "futures-io"] }
-async-dispatcher = "0.1"
 async-fs = "2.1"
 async-io = "2.6.0"
 async-lock = { version = "3.4", default-features = false }
-async-pipe = { git = "https://github.com/zed-industries/async-pipe-rs", rev = "82d00a04211cf4e1236029aa03e6b6ce2a74c553" }
-# `unstable` is required to compile async-tar's Windows symlink support.
-async-process = "2.5.0"
-async-recursion = "1.0.0"
 async-std = { version = "1.12", features = ["unstable"] }
 async-tar = { git = "https://github.com/zed-industries/async-tar", rev = "bd3ad6f89df9a9da7a8535958756d6bf465936a0" }
 async-task = "4.7"
 async-trait = "0.1"
 async-tungstenite = "0.33"
 async_zip = { version = "0.0.18", features = ["deflate", "deflate64"] }
-aws-config = { version = "1.13.3", default-features = false, features = [
-    "behavior-version-latest",
-    "credentials-process",
-    "rt-tokio",
-    "sso",
-] }
-aws-credential-types = { version = "1.3.1", features = [
-    "hardcoded-credentials",
-] }
-aws-sdk-bedrock = { version = "1.169.0", default-features = false, features = [
-    "behavior-version-latest",
-    "rt-tokio",
-] }
-aws-sdk-bedrockruntime = { version = "1.156.0", default-features = false, features = [
-    "behavior-version-latest",
-    "rt-tokio",
-] }
-aws-sdk-kinesis = { version = "1.51", default-features = false }
-aws-sdk-s3 = { version = "1.15", default-features = false }
-aws-sigv4 = { version = "1.6.6", features = ["http1"] }
-aws-smithy-runtime-api = { version = "1.22.0", features = ["http-1x", "client"] }
-aws-smithy-types = { version = "1.9.4", features = ["http-body-1-x"] }
 backtrace = "0.3"
-base64 = "0.22"
-betlang = "0.1.1"
 bitflags = "2.6.0"
 block2 = "0.6"
-brush-parser = "0.3"
 bytemuck = "1"
 bytes = "1.0"
-cargo_metadata = "0.23"
-cargo_toml = "0.21"
 cbindgen = { version = "0.28.0", default-features = false }
 chardetng = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
-ciborium = "0.2"
-clap = { version = "4.4", features = ["derive", "wrap_help"] }
-clap_complete = "4.4"
-clap_complete_nushell = "4.4"
-console = "0.16"
 console_error_panic_hook = "0.1.7"
 const_format = "0.2"
 convert_case = "0.11.0"
 core-foundation = "0.10"
 core-foundation-sys = "0.8.6"
 core-graphics = "0.24"
-core-services = "1"
 core-text = "21"
-coreaudio-rs = { version = "0.12", default-features = false }
-cpal = { git = "https://github.com/RustAudio/cpal", rev = "e1612d5d98152f8dc2a62e1b51ef7cbf4f7f26b7" }
-crash-handler = "0.8"
 criterion = { version = "0.8.2", features = ["html_reports"] }
 perf-event = { package = "perf-event2", version = "0.7.4" }
-crossbeam-queue = "0.3.12"
 ctor = "1.0.12"
-dap-types = { git = "https://github.com/zed-industries/dap-types", rev = "1b461b310481d01e02b2603c16d7144b926339f8" }
-dashmap = "6.0"
 derive_more = { version = "2.1", features = ["deref", "deref_mut", "from_str"] }
-dialoguer = { version = "0.12", default-features = false }
-diffy = "0.4.2"
 dirs = "6.0"
 dispatch2 = { version = "0.3", default-features = false, features = ["std"] }
 documented = "0.10"
-dotenvy = "0.15.0"
 dunce = "1.0"
 ec4rs = { version = "1.2", features = ["allow-empty-values"] }
-emojis = "0.9"
 encoding_rs = "0.8"
 env_logger = "0.11"
 etagere = "0.2"
-exec = "0.3.1"
-fancy-regex = "0.19"
-flatbuffers = "25.12"
 flume = { version = "0.12", default-features = false, features = ["async"] }
 font-kit = { git = "https://github.com/zed-industries/font-kit", rev = "94b0f28166665e8fd2f53ff6d268a14955c82269", package = "zed-font-kit", version = "0.14.1-zed", default-features = false }
 foreign-types = "0.5"
-fork = "0.4.0"
 futures = "0.3.34"
 futures-concurrency = "7.7.1"
 futures-lite = "2"
-gh-workflow = { git = "https://github.com/zed-industries/gh-workflow", rev = "37f3c0575d379c218a9c455ee67585184e40d43f" }
 globset = "0.4"
-handlebars = "4.3"
 hdrhistogram = { version = "7", default-features = false }
 heapless = "0.9.2"
 heck = "0.5"
-heed = { version = "0.21", default-features = false, features = ["read-txn-no-tls", "serde-bincode", "serde-json"] }
 hex = "0.4.3"
-html5ever = "0.39"
 http = "1.1"
 http-body = "1.0"
-httparse = "1.10"
-human_bytes = "0.4.1"
 icu_segmenter = { version = "2.3.0", default-features = false, features = ["compiled_data"] }
-idna = "1.0"
 ignore = "0.4.22"
 # image's default features minus "avif", which only adds an encoder (rav1e);
 # decoding AVIF would additionally need the non-default "avif-native" feature.
@@ -683,30 +232,11 @@ inventory = "0.3.19"
 is_executable = "1.0"
 itertools = "0.14.0"
 js-sys = "0.3"
-jsonschema = { version = "0.51", default-features = false }
-jsonwebtoken = { version = "10.0", default-features = false }
-jupyter-protocol = "2.0.3"
-jupyter-websocket-client = "3.0.0"
 libc = "0.2"
-libsqlite3-sys = { version = "0.30.1", features = ["bundled"] }
-libwebrtc = "0.3.26"
-linkify = "0.10.0"
-livekit = { version = "0.7.32", features = ["tokio", "rustls-tls-native-roots"] }
 log = { version = "0.4", default-features = false, features = ["std"] }
-lru = "0.16"
-lsp-types = { git = "https://github.com/zed-industries/lsp-types", rev = "82d7fc66ebdfabcfeb26ba16bbed9f3d26211fc3" }
 mach2 = "0.6"
-markup5ever_rcdom = "0.39"
-mdbook = { version = "=0.4.40", default-features = false, features = ["search"] }
-merman = { version = "=0.9.3", default-features = false }
-mime = "0.3.17"
-minidumper = "0.11"
-moka = { version = "0.12.10", features = ["sync"] }
-nanoid = "0.4"
-nbformat = "3.0.0"
 nix = "0.30"
 notify-rust = "4"
-nucleo = { package = "nucleo-matcher", version = "0.3" }
 objc2 = "0.6"
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = [
     "std",
@@ -828,25 +358,12 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
     "UNNotificationTrigger",
     "UNUserNotificationCenter",
 ] }
-octocrab = { version = "0.49", default-features = false }
 oo7 = { git = "https://github.com/zed-industries/oo7", rev = "731c1215edb6905876c6137ab300428c7b8d7c13", version = "0.6", default-features = false }
-ordered-float = "5"
 palette = { version = "0.7.5", default-features = false, features = ["std"] }
 parking_lot = "0.12.1"
-parse_int = "0.9"
 partial-json-fixer = "0.5.3"
 pathfinder_geometry = "0.5"
-pciid-parser = "0.8.0"
 percent-encoding = "2.3.2"
-pet = { git = "https://github.com/zed-industries/python-environment-tools.git", rev = "5aad7164bfc2a58977b103c8ef8fdd7302ed2e9f" }
-pet-conda = { git = "https://github.com/zed-industries/python-environment-tools.git", rev = "5aad7164bfc2a58977b103c8ef8fdd7302ed2e9f" }
-pet-core = { git = "https://github.com/zed-industries/python-environment-tools.git", rev = "5aad7164bfc2a58977b103c8ef8fdd7302ed2e9f" }
-pet-fs = { git = "https://github.com/zed-industries/python-environment-tools.git", rev = "5aad7164bfc2a58977b103c8ef8fdd7302ed2e9f" }
-pet-poetry = { git = "https://github.com/zed-industries/python-environment-tools.git", rev = "5aad7164bfc2a58977b103c8ef8fdd7302ed2e9f" }
-pet-reporter = { git = "https://github.com/zed-industries/python-environment-tools.git", rev = "5aad7164bfc2a58977b103c8ef8fdd7302ed2e9f" }
-pet-virtualenv = { git = "https://github.com/zed-industries/python-environment-tools.git", rev = "5aad7164bfc2a58977b103c8ef8fdd7302ed2e9f" }
-piper = "0.2"
-plist = "1.3"
 postage = { version = "0.5", default-features = false }
 pretty_assertions = { version = "1.3.0", features = ["unstable"] }
 proc-macro2 = "1.0.93"
@@ -854,14 +371,9 @@ profiling = "1"
 # replace this with main when #635 is merged
 pollster = "0.4.0"
 proptest = { version = "1.12.0", features = ["attr-macro"] }
-proptest-derive = "0.8.0"
 prost = "0.14"
 prost-build = { version = "0.14", default-features = false }
-prost-types = "0.14"
 protox = "0.9"
-proxyvars = "0.2"
-pulldown-cmark = { version = "0.13.0", default-features = false }
-quick-xml = "0.41"
 quote = "1.0.9"
 rand = { version = "0.9", default-features = false, features = ["std", "std_rng", "os_rng"] }
 raw-window-handle = "0.6"
@@ -881,10 +393,6 @@ resvg = { version = "0.49", default-features = false, features = [
     "memmap-fonts",
     "raster-images",
 ] }
-rsa = { version = "0.9", default-features = false, features = ["std", "u64_digit"] }
-jupyter-zmq-client = { version = "3.0.0", default-features = false, features = [
-    "async-dispatcher-runtime", "aws-lc-rs"
-] }
 rust-embed = { version = "8.11", features = ["include-exclude", "compression"] }
 rustc-hash = "2.1.0"
 rustix = { version = "1.1", features = ["fs"] }
@@ -893,8 +401,6 @@ rustls-platform-verifier = "0.7"
 # WARNING: If you change this, you must also publish a new version of zed-scap to crates.io
 scap = { git = "https://github.com/zed-industries/scap", rev = "b5c86ec58dd4b6b7732bf6ac8be03d6b1f190a82", default-features = false, package = "zed-scap", version = "0.0.8-zed" }
 schemars = { version = "1.0", default-features = false, features = ["std", "indexmap2"] }
-sea-orm = { version = "=1.1.10", default-features = false }
-seccompiler = "0.5"
 semver = { version = "1.0", features = ["serde"] }
 serde = { version = "1.0", features = ["rc"] }
 serde_json = { version = "1.0.144", features = ["preserve_order", "raw_value"] }
@@ -904,26 +410,18 @@ serde_json_lenient = { version = "0.2", features = [
 ] }
 serde_path_to_error = "0.1.17"
 serde_urlencoded = "0.7"
-serde_yaml = { package = "serde_yaml_ng", version = "0.10" }
-serde_yaml_ng = "0.10"
 sha2 = "0.10"
 shellexpand = "3.1"
 shlex = "2.0"
-similar = "2.7"
-simplelog = { version = "0.12", default-features = false }
 slotmap = "1.0.6"
 smallvec = { version = "1.6", features = ["union", "const_new"] }
 spin = { version = "0.10", default-features = false, features = ["mutex", "spin_mutex", "lock_api"] }
 smol = "2.0"
-sqlformat = "0.2"
-sqlx = { version = "0.8", default-features = false }
 stacksafe = "1.0"
 streaming-iterator = "0.1"
-strsim = "0.11"
 strum = { version = "0.28", features = ["derive"] }
 swash = "0.2.6"
 syn = { version = "2.0", default-features = false, features = ["proc-macro"] }
-sys-locale = "0.3.1"
 sysinfo = { version = "0.39", default-features = false, features = ["system"] }
 taffy = { version = "=0.15.0", default-features = false }
 tempfile = "3.20.0"
@@ -937,44 +435,17 @@ time = { version = "0.3", features = [
     "formatting",
     "local-offset",
 ] }
-tiny_http = "0.12"
 tokio = "1"
-tokio-rustls = { version = "0.26", default-features = false }
-toml = { version = "0.9", default-features = false, features = ["std", "serde", "parse"] }
-toml_edit = { version = "0.22", default-features = false, features = ["parse"] }
-tower-http = "0.4.4"
 tree-sitter = { git = "https://github.com/tree-sitter/tree-sitter", rev = "cf5d3a63f9fa069fc32b9a73dc28830e427d5ee0" }
 tracing = "0.1.40"
 tracing-subscriber = "0.3"
-tree-sitter-bash = "0.25.1"
-tree-sitter-c = "0.24.1"
-tree-sitter-cpp = { git = "https://github.com/tree-sitter/tree-sitter-cpp", rev = "5cb9b693cfd7bfacab1d9ff4acac1a4150700609" }
-tree-sitter-css = "0.23"
-tree-sitter-diff = "0.1.0"
-tree-sitter-elixir = "0.3"
-tree-sitter-embedded-template = "0.23.0"
-tree-sitter-gitcommit = { git = "https://github.com/zed-industries/tree-sitter-git-commit", rev = "88309716a69dd13ab83443721ba6e0b491d37ee9" }
-tree-sitter-go = { git = "https://github.com/zed-industries/tree-sitter-go", rev = "6862a49e3c5a7567a6c576420e9a8f944e198a85" }
-tree-sitter-go-mod = { git = "https://github.com/camdencheek/tree-sitter-go-mod", rev = "2e886870578eeba1927a2dc4bd2e2b3f598c5f9a", package = "tree-sitter-gomod" }
-tree-sitter-gowork = { git = "https://github.com/zed-industries/tree-sitter-go-work", rev = "acb0617bf7f4fda02c6217676cc64acb89536dc7" }
-tree-sitter-heex = { git = "https://github.com/zed-industries/tree-sitter-heex", rev = "1dd45142fbb05562e35b2040c6129c9bca346592" }
-tree-sitter-html = "0.23"
-tree-sitter-jsdoc = "0.23"
 tree-sitter-json = "0.24"
-tree-sitter-md = { git = "https://github.com/zed-industries/tree-sitter-markdown", rev = "b596e737286780d7bfa9fcddceaeeb754574b352" } # fork of 9a23c1a with serialize() buffer-overflow fix; https://github.com/tree-sitter-grammars/tree-sitter-markdown/issues/243
-tree-sitter-python = "0.25"
-tree-sitter-regex = "0.24"
-tree-sitter-ruby = "0.23"
-tree-sitter-rust = "0.24.2"
-tree-sitter-typescript = { git = "https://github.com/zed-industries/tree-sitter-typescript", rev = "e2c53597d6a5d9cf7bbe8dccde576fe1e46c5899" } # https://github.com/tree-sitter/tree-sitter-typescript/pull/347
-tree-sitter-yaml = { git = "https://github.com/zed-industries/tree-sitter-yaml", rev = "baff0b51c64ef6a1fb1f8390f3ad6015b83ec13a" }
 unicase = "2.6"
 unicode-bidi = { version = "0.3.18", default-features = false, features = [
     "hardcoded-data",
 ] }
 unicode-script = "0.5.7"
 unicode-segmentation = "1.10"
-unicode-width = "0.2"
 unindent = "0.2.0"
 url = "2.2"
 urlencoding = "2.1.2"
@@ -982,40 +453,18 @@ usvg = { version = "0.49", default-features = false, features = ["svgz"] }
 uuid = { version = "1.1", features = ["serde"] }
 vte = { version = "0.15.0", features = ["ansi"] }
 walkdir = "2.5"
-wasm-encoder = "0.254"
-# Forked because upstream is unmaintained and its worker bootstrap still calls
-# the wasm-bindgen init function with the positional arguments deprecated in 0.2.93.
 wasm_thread = { git = "https://github.com/zed-industries/wasm_thread", rev = "0cf96c7708dfb97ccf3da50347e25edcf75d6937", version = "0.3", features = ["es_modules"] }
-wasmparser = "0.254"
-wasmtime = { version = "48.0.7", default-features = false, features = [
-    "anyhow",
-    "async",
-    "demangle",
-    "runtime",
-    "cranelift",
-    "component-model",
-    "incremental-cache",
-    "parallel-compilation",
-] }
 wasm-bindgen = "0.2.120"
 wasm-bindgen-futures = "0.4"
-wasmtime-wasi = { version = "48.0.7", default-features = false, features = ["p2"] }
-wax = { version = "0.7", default-features = false }
 web-sys = "0.3"
 web-time = "1.1.0"
 webpki-roots = "1.0.10"
-webrtc-sys = "0.3.23"
-# 30.0.1 lacks the Vulkan surface-drop fix (wgpu#10230) and WebGL resize fix (wgpu#10348).
 wgpu = { git = "https://github.com/gfx-rs/wgpu", rev = "cddb2f5d80dc0009b2ef6767635140cacf90a007", default-features = false }
 which = "8"
 windows-core = "0.62"
 windows-registry = "0.6.0"
 xkbcommon = { version = "0.8", default-features = false }
-yaml-rust2 = { version = "0.8", default-features = false }
-yawc = { version = "0.4", default-features = false }
 zeroize = "1.8"
-zstd = { version = "0.13", default-features = false, features = ["legacy", "arrays"] }
-
 [workspace.dependencies.windows]
 version = "0.62"
 features = [
@@ -1037,38 +486,15 @@ features = [
 ]
 
 [patch.crates-io]
-cpal = { git = "https://github.com/RustAudio/cpal", rev = "e1612d5d98152f8dc2a62e1b51ef7cbf4f7f26b7" }
-# Unify `tree_sitter_language::LanguageFn` between crates.io grammar crates and
-# the git tree-sitter above; two instances of the crate would make grammar
-# constants type-incompatible with `tree_sitter::Language`.
 tree-sitter-language = { git = "https://github.com/tree-sitter/tree-sitter", rev = "cf5d3a63f9fa069fc32b9a73dc28830e427d5ee0" }
 async-process = { git = "https://github.com/zed-industries/async-process.git", rev = "0b6d6713570af61806e1e5cb40e0f757cb93fd9d" }
 # Keep the waker identity fix until it is released: https://github.com/smol-rs/async-task/pull/108
 async-task = { git = "https://github.com/smol-rs/async-task", rev = "41fd3359c75e221bd8b187a8ee361aa309c1714c" }
 windows-capture = { git = "https://github.com/zed-industries/windows-capture.git", rev = "f0d6c1b6691db75461b732f6d5ff56eed002eeb9" }
 calloop = { git = "https://github.com/zed-industries/calloop", rev = "3759371fee14c40066d64777e2a36b6ffcc22590" }
-livekit = { git = "https://github.com/zed-industries/livekit-rust-sdks", rev = "fbda05eb278b4a7c5be8fc9b2a92e9b62e732236" }
-libwebrtc = { git = "https://github.com/zed-industries/livekit-rust-sdks", rev = "fbda05eb278b4a7c5be8fc9b2a92e9b62e732236" }
 notify = { git = "https://github.com/zed-industries/notify", rev = "d842f16b2716bd60f09caf3ae3a894237ab38f54" }
 notify-types = { git = "https://github.com/zed-industries/notify", rev = "d842f16b2716bd60f09caf3ae3a894237ab38f54" }
-webrtc-sys = { git = "https://github.com/zed-industries/livekit-rust-sdks", rev = "fbda05eb278b4a7c5be8fc9b2a92e9b62e732236" }
-# Avoid panicking when a failed EGL call reports EGL_SUCCESS.
-# https://github.com/timothee-haudebourg/khronos-egl/pull/37
 khronos-egl = { git = "https://github.com/zed-industries/khronos-egl", rev = "42214b36347b108fd9630ca6254b96dde59e04fe" }
-# Includes https://github.com/rust-minidump/minidump-writer/pull/249 to fix crashes on `cmd-q` (https://github.com/zed-industries/zed/issues/57664)
-crash-context = { git = "https://github.com/rust-minidump/minidump-writer", rev = "911b04e09b79b736cc15cbe712e83e2d3f348bb9" }
-
-# corgi runs build.rs/proc-macros in a sandbox with no write access outside the
-# action's own OUT_DIR. Upstream `scratch` bakes its build-time OUT_DIR in via
-# `env!` and hands every crate one shared directory, which the sandbox can't
-# grant and a content-addressed build can't share. This patch reads OUT_DIR at
-# runtime, so each build script gets a private, writable dir in its own entry —
-# where cxx-build writes its shared cxxbridge headers. Kept local rather than a
-# cxx git fork so Windows cargo builds are unaffected (a git checkout of cxx
-# needs symlink support that Windows CI lacks). webrtc-sys is self-contained, so
-# per-crate scratch dirs are sufficient. Upstream issue:
-# https://github.com/dtolnay/cxx/issues/1752
-scratch = { path = "vendor/zed/tooling/corgi/patches/scratch" }
 
 [profile.dev]
 split-debuginfo = "unpacked"
@@ -1092,12 +518,9 @@ debug = "full"
 debug = "full"
 
 [profile.dev.package]
-# proc-macros start
 gpui_macros = { opt-level = 3 }
 derive_refineable = { opt-level = 3 }
-feature_flags_macros = { opt-level = 3 }
 settings_macros = { opt-level = 3 }
-sqlez_macros = { opt-level = 3, codegen-units = 1 }
 ui_macros = { opt-level = 3 }
 util_macros = { opt-level = 3 }
 quote = { opt-level = 3 }
@@ -1112,53 +535,23 @@ wasmtime = { opt-level = 3 }
 cranelift-codegen = { opt-level = 3 }
 wasmtime-environ = { opt-level = 3 }
 wasmtime-internal-cranelift = { opt-level = 3 }
-minidumper = { opt-level = 3 }
 serde_json = { opt-level = 3 }
 # Build single-source-file crates with cg=1 as it helps make `cargo build` of a whole workspace a bit faster
-activity_indicator = { codegen-units = 1 }
 assets = { codegen-units = 1 }
-breadcrumbs = { codegen-units = 1 }
 collections = { codegen-units = 1 }
-command_palette = { codegen-units = 1 }
-command_palette_hooks = { codegen-units = 1 }
-edit_prediction_ui = { codegen-units = 1 }
-feature_flags = { codegen-units = 1 }
 file_content = { codegen-units = 1 }
-file_icons = { codegen-units = 1 }
-image_viewer = { codegen-units = 1 }
-install_cli = { codegen-units = 1 }
-journal = { codegen-units = 1 }
-json_schema_store = { codegen-units = 1 }
-llama_cpp = { codegen-units = 1 }
-lmstudio = { codegen-units = 1 }
 menu = { codegen-units = 1 }
-notifications = { codegen-units = 1 }
-ollama = { codegen-units = 1 }
-outline = { codegen-units = 1 }
 paths = { codegen-units = 1 }
-prettier = { codegen-units = 1 }
-project_symbols = { codegen-units = 1 }
-project_bookmarks = { codegen-units = 1 }
 refineable = { codegen-units = 1 }
 release_channel = { codegen-units = 1 }
 reqwest_client = { codegen-units = 1 }
-session = { codegen-units = 1 }
-sidebar = { codegen-units = 1 }
-snippet = { codegen-units = 1 }
-snippets_ui = { codegen-units = 1 }
 telemetry_events = { codegen-units = 1 }
-theme_selector = { codegen-units = 1 }
-time_format = { codegen-units = 1 }
-ui_input = { codegen-units = 1 }
 zed_actions = { codegen-units = 1 }
 
 [profile.release]
 debug = "limited"
 lto = "thin"
 codegen-units = 1
-
-[profile.release.package]
-zed = { codegen-units = 16 }
 
 [profile.release-fast]
 inherits = "release"
@@ -1213,11 +606,3 @@ large_enum_variant = "allow"
 
 # Boolean expressions can be hard to read, requiring only the minimal form gets in the way
 nonminimal_bool = "allow"
-
-
-# Dylint discovers our custom lints through this entry, so `cargo dylint --all`
-# runs them without a `--path` argument. The `lints` package pins its own
-# nightly toolchain (see `tooling/lints/rust-toolchain.toml`) and is kept out of
-# this workspace on purpose.
-[workspace.metadata.dylint]
-libraries = [{ path = "vendor/zed/tooling/lints" }]
