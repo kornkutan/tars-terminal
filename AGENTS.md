@@ -125,7 +125,7 @@ are the verification path for every UI gate.
 | `TARS_RESIZE` | shrink the window by 260x160 px, for reflow checks |
 | `TARS_SELECT_ALL`, `TARS_COPY`, `TARS_PASTE` | drive clipboard actions without a keyboard |
 | `TARS_DUMP` | print the visible buffer as plain text, with grid size, to stderr |
-| `TARS_DISPLAY` | index into the display list, opens the window on that screen (0 is the main display) |
+| `TARS_WINDOW_ORIGIN` | `x,y` top-left corner of the first window in global screen points, for testing on a chosen screen |
 | `TARS_TABS` | open this many tabs 2 s after start, for tab strip checks |
 | `TARS_QUIT` | quit after this many seconds and print the stats report, for headless perf runs |
 | `TARS_DEBUG` | extra chatter on the clipboard and action paths |

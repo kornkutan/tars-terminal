@@ -1,7 +1,7 @@
 use anyhow::Result;
 use gpui::{
-    App, AppContext, Bounds, KeyBinding, TitlebarOptions, WindowBounds, WindowOptions, actions,
-    point, px, size,
+    App, AppContext, Bounds, KeyBinding, Pixels, Point, TitlebarOptions, WindowBounds,
+    WindowOptions, actions, point, px, size,
 };
 use gpui_platform::application;
 
@@ -73,6 +73,15 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+fn window_origin() -> Option<Point<Pixels>> {
+    let value = std::env::var("TARS_WINDOW_ORIGIN").ok()?;
+    let (x, y) = value.split_once(',')?;
+    Some(point(
+        px(x.trim().parse().ok()?),
+        px(y.trim().parse().ok()?),
+    ))
+}
+
 fn load_embedded_fonts(cx: &App) {
     let asset_source = cx.asset_source();
     let Ok(font_paths) = asset_source.list("fonts") else {
@@ -100,11 +109,19 @@ fn load_embedded_fonts(cx: &App) {
 }
 
 fn open_window(cx: &mut App) -> Result<()> {
-    let display = std::env::var("TARS_DISPLAY")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .and_then(|index| cx.displays().get(index).map(|display| display.id()));
-    let bounds = Bounds::centered(display, size(px(1100.), px(700.)), cx);
+    if std::env::var("TARS_DEBUG").is_ok() {
+        for (index, item) in cx.displays().iter().enumerate() {
+            eprintln!(
+                "[debug] display {index} id {:?} bounds {:?}",
+                item.id(),
+                item.bounds()
+            );
+        }
+    }
+    let size = size(px(1100.), px(700.));
+    let bounds = window_origin()
+        .map(|origin| Bounds::new(origin, size))
+        .unwrap_or_else(|| Bounds::centered(None, size, cx));
     let handle = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
