@@ -6,6 +6,7 @@ use gpui::{
 use gpui_platform::application;
 
 mod app;
+mod pane;
 mod stats;
 mod terminal;
 
@@ -40,11 +41,26 @@ fn main() -> Result<()> {
                     eprintln!("failed to open window: {error:#}");
                 }
             });
+            if let Some(seconds) = std::env::var("TARS_QUIT")
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+            {
+                cx.spawn(async move |cx| {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(seconds))
+                        .await;
+                    stats::report();
+                    cx.update(|cx| cx.quit());
+                })
+                .detach();
+            }
+
             cx.bind_keys([
                 KeyBinding::new("cmd-q", Quit, None),
                 KeyBinding::new("cmd-n", NewWindow, None),
             ]);
             terminal::bind_keys(cx);
+            pane::bind_keys(cx);
 
             if let Err(error) = open_window(cx) {
                 eprintln!("failed to open window: {error:#}");

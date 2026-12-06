@@ -1,7 +1,7 @@
 # TARS Terminal: plan
 
 A terminal emulator built from Zed's shell, with all editor capability removed.
-Status: M0 done, M1 next.
+Status: M1 and M2 done, M3 built with its gate partly met, M4 next.
 
 ## Goal
 
@@ -289,12 +289,52 @@ Two bugs found and fixed on the way:
 2. `terminal::bind_keys` was not called at boot, so no action ever dispatched
    and cmd-c, cmd-v, cmd-k did nothing. Now called from `main`.
 
-Still open for M2:
+Closed in the third session (2026-12-06), each item seen on screen from a
+release build with `screencapture` then `vision`:
 
-- Mouse drag selection is wired but not verified on screen, only the
-  click-to-select-word path exists.
-- No cursor blink; the cursor is solid.
-- No scrollbar, wheel scrolling works.
+| Check | Result |
+| --- | --- |
+| Mouse drag selection | lines 126 to 129 highlighted after a drag |
+| Cursor blink | timer runs only while the view is focused, solid for 500 ms after a key |
+| Scrollbar | thumb at the bottom with 300 lines of output, drag reaches line 118, track click reaches line 19 |
+| Shell exit | `exit` keeps the last frame, the tab shows `[exited]`, the window stays open |
+
+Not verified this session: bell sound, IME.
+
+### Performance, measured 2026-12-06
+
+Release build, `--stats`, 60 Hz external display, machine in use during the
+run. `tars --stats` prints boot phases, CPU frame time and key latency.
+`TARS_QUIT=<seconds>` quits and prints the report.
+
+| Metric | Budget | Measured | Verdict |
+| --- | --- | --- | --- |
+| First painted frame | 400 ms | 157 to 172 ms over 9 launches | pass |
+| Warm start, median of 5 | 250 ms | 158 ms | pass |
+| Key press to glyph | 8 ms p95, 16 ms max | pty round trip 0.46 ms; keystroke to end of the drawn frame 15.3 ms (1 sample, includes the wait for display refresh) | not measured |
+| CPU frame time, 1 pane | 8 ms p95 | p95 1.45 ms, max 7.28 ms under `yes` | pass, 4 panes not built yet |
+| `yes` for 3 s | no frame over 33 ms | 0 of 251 | pass, typing during `yes` not tested |
+| Resize under `yes` | under 50 ms stall | not re-measured | open |
+| Idle CPU, focused | 0.5 percent | 0.2 to 0.3 percent with the cursor blinking | pass |
+| Idle CPU, unfocused | 0.5 percent | 0.0 percent | pass |
+| Memory, 1 pane | 120 MB for 4 panes | 87 MB idle, 121 MB after 7 s of `yes` | at risk |
+
+Key to glyph needs a frame timestamp from the display, not an app timer. The
+app numbers are a floor plus display scheduling. Revisit with the 4 pane build.
+
+## M3 status: tabs, built, gate partly met
+
+`apps/tars/src/pane.rs`. Seen on screen from a release build: three tabs in
+the strip with a close button on the active tab, `cmd-w` closes a tab and the
+neighbor to the left becomes active, `ctrl-tab` switches, `cmd-t` opens a tab,
+clicking a tab activates it, an exited shell shows `[exited]` in its label, the
+window title follows the active tab, `cmd-w` on the last tab quits the app.
+
+Not verified: `cmd-{`, `cmd-}` and `ctrl-shift-tab` (the strings follow Zed's
+own macOS keymap but were not driven on screen), three different shells,
+closing the middle tab of three.
+
+Known: tabs cap at 220 px, so the strip is mostly empty in a 1100 px window.
 - No window title updates from the shell, no bell handling.
 
 ## Still open

@@ -27,14 +27,16 @@ License: GPL-3.0-or-later. It is a derived work of Zed (`crates/terminal`,
 `crates/ui`, `crates/theme` are GPL-3.0-or-later; `gpui` is Apache-2.0).
 Every new file carries the GPL header. Do not relicense anything.
 
-## Current state (as of first session, 2026-11-27)
+## Current state (as of 2026-12-06)
 
 - `vendor/zed` is a shallow, sparse clone of zed-industries/zed at `ed8dc1b`.
   It is the upstream reference. 255 crates, 1.86M lines of Rust.
 - The terminal-only base is 59 crates, 358k lines: `closure(terminal) + closure(ui) + menu + theme + assets`.
   That is the floor. Everything else in `vendor/zed/crates` is editor product
   code that we drop.
-- Nothing of the product exists yet. `apps/tars` is created in M1.
+- `apps/tars` exists: window, live shell, scrollbar, tabs. Milestone status and
+  the measured performance numbers are in `PLAN.md`.
+- `.context/PRIME.md` carries the hand-off notes between sessions.
 
 ## Hard rules
 
@@ -123,6 +125,8 @@ are the verification path for every UI gate.
 | `TARS_RESIZE` | shrink the window by 260x160 px, for reflow checks |
 | `TARS_SELECT_ALL`, `TARS_COPY`, `TARS_PASTE` | drive clipboard actions without a keyboard |
 | `TARS_DUMP` | print the visible buffer as plain text, with grid size, to stderr |
+| `TARS_TABS` | open this many tabs 2 s after start, for tab strip checks |
+| `TARS_QUIT` | quit after this many seconds and print the stats report, for headless perf runs |
 | `TARS_DEBUG` | extra chatter on the clipboard and action paths |
 | `TARS_KEYS` | log every keystroke seen by the app |
 
