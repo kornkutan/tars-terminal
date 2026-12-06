@@ -1,8 +1,9 @@
 # TARS Terminal: plan
 
 A terminal emulator built from Zed's shell, with all editor capability removed.
-Status: M1 to M9 done, each with a status section below. What is left is in
-"Still open" at the end.
+Status: M1 to M9 done, each with a status section below, every gate met.
+Nothing is in progress. The "Still open" list at the end holds only items that
+wait on The Principal or were decided to be left.
 
 ## Goal
 
@@ -528,18 +529,21 @@ and notarization.
 
 ## Still open
 
-1. White first frame on launch: listed from an earlier session, but not
-   reproduced on 2026-12-06. Screen recordings of the laptop panel (317 and
-   342 frames) of a cold launch of the installed binary and of `cmd-n` show no
-   bright frame. Waiting for The Principal to say when he still sees it.
-2. Settings trim: patch `fs` and `settings_content` or leave them. Open
-   decision. Recommend leave.
-3. Signing: ad-hoc only. No Developer ID certificate, no notarization.
-   Gatekeeper on another Mac asks for a right click, Open, on first launch.
-4. `paint` and the theme colour half of `cell_style` have no unit test; both
-   need a gpui window or a `Theme`.
+Nothing is being worked on. What remains is parked:
 
-Closed since this list was first written: divider drag (The Principal dragged
+1. Signing and notarization: ad-hoc only. No Developer ID certificate, no
+   notarization. Gatekeeper on another Mac asks for a right click, Open, on
+   first launch. The Principal will do this later.
+2. Settings trim: patch `fs` and `settings_content` or leave them. Decided to
+   leave as is.
+3. `paint` and the theme colour half of `cell_style` have no unit test; both
+   need a gpui window or a `Theme`. Decided to leave as is.
+
+Dropped by The Principal on 2026-12-06: the white first frame on launch. It
+was listed from an earlier session and never reproduced (screen recordings of
+the laptop panel showed no bright frame). It is no longer tracked.
+
+Closed since the list was first written: divider drag (The Principal dragged
 both axes on 2026-12-06), bell and IME, multi-window session (M9 status),
 memory budget (4 full scrollbacks measured 162 MB against 170 MB), app icon
 (black rounded rectangle tile, `>` top left, TARS in morse bottom right, drawn
@@ -547,6 +551,16 @@ by `scripts/make-icon.py`), install into `/Applications`, resize under `yes`,
 typing during `yes`, key latency (closed by decision, third round, item 1),
 unit tests for grid layout, cell text style, split and resize tree, and search
 highlights (28 tests), clean build time before and after the prune.
+
+## Later backlog
+
+Not planned, not started. Candidates named so far, in no order:
+
+- Signing and notarization with a Developer ID.
+- vi mode in the terminal (dropped from M6 as not cheap).
+- A settings window instead of the JSON file.
+
+Anything new starts as its own milestone here.
 
 ## Decided by The Principal, second round
 
@@ -569,3 +583,10 @@ highlights (28 tests), clean build time before and after the prune.
    on.
 3. Git: private repo `kornkutan/tars-terminal`, one branch, `develop`. No
    `main`.
+
+## Decided by The Principal, fourth round
+
+1. The white first frame on launch is dropped from tracking.
+2. Settings trim stays as is: no vendor patch for `fs` or `settings_content`.
+3. `paint` and the theme colour half of `cell_style` stay without unit tests.
+4. Signing and notarization wait for a Developer ID. Later.
