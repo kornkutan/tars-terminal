@@ -515,9 +515,20 @@ impl Pane {
             None => {
                 self.drop_leaf(path);
                 if !self.has_tabs() {
+                    // The window goes with its last tab; the app only quits when
+                    // that was the last terminal window.
+                    let last = cx
+                        .windows()
+                        .iter()
+                        .filter(|handle| handle.downcast::<crate::app::AppView>().is_some())
+                        .count()
+                        <= 1;
                     self.save_session(cx);
-                    crate::stats::report();
-                    cx.quit();
+                    window.remove_window();
+                    if last {
+                        crate::stats::report();
+                        cx.quit();
+                    }
                     return;
                 }
                 self.focus_active_tab(window, cx);
@@ -746,6 +757,10 @@ impl Pane {
         let Ok(requested) = std::env::var("TARS_KEYS_SEQ") else {
             return;
         };
+        // Every new window is a pane too; only the first one replays the keys.
+        if cx.windows().len() > 1 {
+            return;
+        }
         let keys: Vec<Keystroke> = requested
             .split(',')
             .filter_map(|source| Keystroke::parse(source.trim().to_string().leak()).ok())

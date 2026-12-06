@@ -451,7 +451,11 @@ Not done: real signing, notarization, install into `/Applications`.
 - `cmd-t` new tab, `cmd-w` close tab, `cmd-n` new window, `cmd-=` and
   `cmd-shift-=` bigger font, `cmd--` smaller, `cmd-0` reset. Font size steps by
   1 px between 8 and 40 and is written to `terminal.font_size`; the theme is
-  written to `theme` in `settings.json`, so both survive a restart.
+  written to `theme` in `settings.json`, so both survive a restart. Both are
+  app wide: every tab and every window follows.
+- `cmd-w` on the last tab of a window closes that window only. The app quits
+  when the last terminal window closes. The session file is single window, so
+  a second window is not restored; that is still on the open list.
 - About is its own small window with name, version and license.
 - Right click on the terminal opens Copy, Paste, Select All, Clear Screen. A
   program that asked for mouse reporting keeps the right click for itself.
