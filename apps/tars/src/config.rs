@@ -18,7 +18,8 @@ const KEYMAP_FILE_NAME: &str = "keymap.json";
 
 const DEFAULT_SETTINGS: &str = "{
   \"terminal\": {
-    \"font_size\": 13
+    \"font_size\": 13,
+    \"cursor_shape\": \"bar\"
   }
 }
 ";
