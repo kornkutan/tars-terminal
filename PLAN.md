@@ -454,8 +454,7 @@ Not done: real signing, notarization, install into `/Applications`.
   written to `theme` in `settings.json`, so both survive a restart. Both are
   app wide: every tab and every window follows.
 - `cmd-w` on the last tab of a window closes that window only. The app quits
-  when the last terminal window closes. The session file is single window, so
-  a second window is not restored; that is still on the open list.
+  when the last terminal window closes.
 - About is its own small window with name, version and license.
 - Right click on the terminal opens Copy, Paste, Select All, Clear Screen. A
   program that asked for mouse reporting keeps the right click for itself.
@@ -473,6 +472,10 @@ Not done: real signing, notarization, install into `/Applications`.
   quits with the last window. Every tab is built through `Tab::new`.
 - New debug hooks for the above: `TARS_SEND_DELAY_MS`, `TARS_DRAG`, and
   `TARS_DEBUG` prints running-indicator state changes. Table in `AGENTS.md`.
+- Session holds every window: `session.json` lists windows by id with their
+  display, bounds and tab tree. A window saves only its own entry, a closed
+  window is removed, and startup opens one window per entry in file order.
+  `TARS_COMMAND` and `--working-directory` apply to the first window only.
 - Checked on screen 2026-12-06: menus listed through System Events, Dark Theme
   applied with the check mark following, `cmd-t` opened a second tab, Close Tab
   closed it, Select All highlighted the buffer, About window rendered, right

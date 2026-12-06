@@ -143,6 +143,8 @@ are the verification path for every UI gate.
 | `TARS_CLICK` | `x,y;x,y` window points, synthetic cmd clicks 2.5 s after start, 600 ms apart |
 | `TARS_RIGHT_CLICK` | same format, synthetic right clicks that open the context menu |
 | `TARS_DRAG` | `sx,sy>tx,ty` window points, synthetic mouse drag 2.5 s after start, for tab drag reorder |
+| `TARS_WINDOWS` | open this many windows 2 s after start, for session tests |
+| `TARS_SAVED_BOUNDS` | with `TARS_HEADLESS=1`, restore saved window bounds and display instead of the headless placement |
 | `TARS_NO_OPEN` | log the link target instead of opening it, so tests never launch a browser or Finder |
 | `TARS_SEARCH` | open the search bar with this query 2.5 s after start |
 | `TARS_DEBUG` | extra chatter on the clipboard and action paths, prints running-indicator state changes |
