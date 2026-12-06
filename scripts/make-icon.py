@@ -22,7 +22,8 @@ YELLOW_BOTTOM = (240, 166, 34)
 
 # TARS in morse: - .- .-. ...  The prompt is followed by the name.
 MORSE_ROWS = ["- .-", ".-. ..."]
-LETTER_GAP = 1.4  # in dots; the gap inside a letter is 1
+ELEMENT_GAP = 0.5  # in dots, between two marks of one letter
+LETTER_GAP = 1.4  # in dots, between two letters
 
 
 def squircle_mask(size: int) -> Image.Image:
@@ -92,8 +93,9 @@ def chevron(height: int, stroke: int) -> Image.Image:
 
 
 def units(code: str) -> int:
-    # dot = 1, dash = 3, gap = 1
-    return sum(3 if c == "-" else LETTER_GAP if c == " " else 1 for c in code) + sum(c in ".-" for c in code) - 1
+    # dot = 1, dash = 3
+    marks = sum(c in ".-" for c in code)
+    return sum(3 if c == "-" else LETTER_GAP if c == " " else 1 for c in code) + ELEMENT_GAP * (marks - 1)
 
 
 def morse(dot: int) -> Image.Image:
@@ -111,7 +113,7 @@ def morse(dot: int) -> Image.Image:
                 continue
             length = dot * (3 if c == "-" else 1)
             d.rounded_rectangle((x * SS, (cy - dot // 2) * SS, (x + length) * SS, (cy + dot // 2) * SS), radius=dot * SS // 2, fill=255)
-            x += length + dot
+            x += length + dot * ELEMENT_GAP
     return img.resize((width, height), Image.LANCZOS)
 
 
