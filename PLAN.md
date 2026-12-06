@@ -332,16 +332,21 @@ run. `tars --stats` prints boot phases, CPU frame time and key latency.
 | --- | --- | --- | --- |
 | First painted frame | 400 ms | 157 to 172 ms over 9 launches | pass |
 | Warm start, median of 5 | 250 ms | 158 ms | pass |
-| Key press to glyph | 8 ms p95, 16 ms max | pty round trip 0.46 ms; keystroke to end of the drawn frame 15.3 ms (1 sample, includes the wait for display refresh) | not measured |
+| Key press to glyph | 8 ms p95, 16 ms max | 2026-12-06, idle, 20 keys: key to wakeup p95 1.0 ms max 2.0 ms; key to end of the drawn frame p95 8.8 ms max 8.9 ms | measured to frame end only; see below |
 | CPU frame time | 8 ms p95 | 1 pane under `yes`: p95 0.99 ms. 4 panes with `yes` in all four: p95 4.47 ms, max 7.13 ms, 0 frames over 33 ms | pass |
-| `yes` for 3 s | no frame over 33 ms | 0 of 487 frames, 1 and 4 panes | pass, typing during `yes` not tested |
-| Resize under `yes` | under 50 ms stall | not re-measured | open |
+| `yes` for 3 s | no frame over 33 ms | 0 of 487 frames, 1 and 4 panes. 2026-12-06: 0 of 290 frames with 20 keys typed during `yes`; key to wakeup p95 5.1 ms, input keeps working | pass |
+| Resize under `yes` | under 50 ms stall | 2026-12-06, `TARS_RESIZE` during `yes`: slowest frame 8.0 ms, 0 of 241 frames over 33 ms | pass |
 | Idle CPU, focused | 0.5 percent | 0.2 to 0.3 percent with the cursor blinking | pass |
 | Idle CPU, unfocused | 0.5 percent | 0.0 percent | pass |
 | Memory | 120 MB for 4 panes, 10k scrollback | 1 pane: 72 MB idle, 106 MB with a full scrollback. 4 panes with full scrollbacks: 162 MB | pass |
 
 Key to glyph needs a frame timestamp from the display, not an app timer. The
-app numbers are a floor plus display scheduling.
+app numbers are a floor plus display scheduling. gpui exposes no presented-time
+hook, so the last step to the glass cannot be measured without a vendor patch
+or a high speed camera. The key to frame number is mostly the wait for the
+next display tick: 8.8 ms p95 idle on the laptop panel, and 31.8 ms p95 while
+`yes` streams, when frames come every 33 ms. The budget row should be read as
+key to wakeup against 8 ms, which passes with a large margin.
 
 Memory is about 23 MB per pane with a full 10k line scrollback. The 120 MB
 budget could not hold 4 such panes. The Principal raised it to 170 MB on
@@ -508,24 +513,27 @@ and notarization.
 
 ## Still open
 
-1. Key press to glyph is measured inside the app only; a display timestamp is
-   missing, see the performance table.
-2. Resize under `yes` was not re-measured, see the performance table. Typing
-   during `yes` was not tested either.
-3. White first frame on launch.
-4. Settings trim: patch `fs` and `settings_content` or leave them. Open
+1. White first frame on launch: listed from an earlier session, but not
+   reproduced on 2026-12-06. Screen recordings of the laptop panel (317 and
+   342 frames) of a cold launch of the installed binary and of `cmd-n` show no
+   bright frame. Waiting for The Principal to say when he still sees it.
+2. Key press to the glass: no display timestamp without a vendor patch or a
+   high speed camera. Decision for The Principal: leave as measured to frame
+   end, or allow one patch.
+3. Settings trim: patch `fs` and `settings_content` or leave them. Open
    decision. Recommend leave.
-5. Signing: ad-hoc only. No Developer ID certificate, no notarization.
+4. Signing: ad-hoc only. No Developer ID certificate, no notarization.
    Gatekeeper on another Mac asks for a right click, Open, on first launch.
-6. Not unit tested because they need a gpui window: `layout_grid`, paint,
+5. Not unit tested because they need a gpui window: `layout_grid`, paint,
    `cell_style`, `Pane::split` and `resize`, `search_highlights`.
-7. Clean build time before and after the prune was not measured.
+6. Clean build time before and after the prune was not measured.
 
 Closed since this list was first written: divider drag (The Principal dragged
 both axes on 2026-12-06), bell and IME, multi-window session (M9 status),
 memory budget (4 full scrollbacks measured 162 MB against 170 MB), app icon
 (black rounded rectangle tile, `>` top left, TARS in morse bottom right, drawn
-by `scripts/make-icon.py`), install into `/Applications`.
+by `scripts/make-icon.py`), install into `/Applications`, resize under `yes`,
+typing during `yes`.
 
 ## Decided by The Principal, second round
 

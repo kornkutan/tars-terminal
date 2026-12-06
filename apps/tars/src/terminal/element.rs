@@ -26,6 +26,7 @@ use util::ResultExt;
 use std::fmt::Debug;
 use std::mem;
 
+use crate::stats;
 use crate::terminal::types::{
     ContentMode, CursorLayout, CursorShape as EditorCursorShape, TerminalMode,
 };
@@ -1738,6 +1739,7 @@ impl InputHandler for TerminalInputHandler {
         if self.terminal_view.read(cx).is_read_only() {
             return;
         }
+        stats::key_sent();
         self.terminal_view.update(cx, |view, view_cx| {
             view.clear_marked_text(view_cx);
             view.commit_text(text, view_cx);
