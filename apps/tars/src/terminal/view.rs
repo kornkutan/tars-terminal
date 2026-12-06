@@ -234,8 +234,15 @@ impl TerminalView {
                 cx.emit(Exited);
             }
             terminal::Event::Bell => {
+                if std::env::var("TARS_DEBUG").is_ok() {
+                    eprintln!(
+                        "[debug] bell event, setting {:?}",
+                        TerminalSettings::get_global(cx).bell
+                    );
+                }
                 if matches!(TerminalSettings::get_global(cx).bell, TerminalBell::System) {
                     self.pending_bell = true;
+                    cx.notify();
                 }
             }
             terminal::Event::BlinkChanged(blinking) => {
@@ -888,6 +895,9 @@ impl Render for TerminalView {
         if self.pending_bell {
             self.pending_bell = false;
             window.play_system_bell();
+            if std::env::var("TARS_DEBUG").is_ok() {
+                eprintln!("[debug] bell played");
+            }
         }
         let focus_handle = self.focus_handle.clone();
         if !self.dumped {

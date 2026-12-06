@@ -317,7 +317,10 @@ release build with `screencapture` then `vision`:
 | Scrollbar | thumb at the bottom with 300 lines of output, drag reaches line 118, track click reaches line 19 |
 | Shell exit | `exit` closes its tab (changed on 2026-12-06; before that the tab showed `[exited]` and stayed) |
 
-Not verified this session: bell sound, IME.
+Bell and IME were checked by The Principal on 2026-12-06: Thai composing
+text and committed text render; the bell was silent because Zed's default is
+`bell: off`, so the app now fills `terminal.bell: "system"` when the file does
+not say, and a bell rings a frame later even without output.
 
 ### Performance, measured 2026-12-06
 
@@ -357,15 +360,16 @@ tab and the app quits when the last window closes. Clicking a tab and
 
 Known: tabs cap at 220 px, so the strip is mostly empty in a 1100 px window.
 
-## M4 status: splits, built, gate met except the divider drag
+## M4 status: splits, done
 
 Same file. Seen on screen from a release build: `cmd-d` and `cmd-shift-d` build
 a 2x2 grid where every pane has its own tab strip and accepts input, `cmd-alt`
 plus an arrow moves focus to the right pane in all four directions, `cmd-w` on
 a pane with one tab removes it and its sibling takes the space.
 
-Not verified: dragging the divider. It needs a real pointer and the machine
-was in use. Do it first thing next session.
+Divider drag verified by The Principal with a real pointer on 2026-12-06:
+`cmd-d` then a drag to one third, and `cmd-shift-d` then a drag upwards, both
+followed the pointer.
 
 Testing note: The Principal works on the main display while agents test, so
 test windows open on the laptop screen (`TARS_WINDOW_ORIGIN=3406,1727
@@ -504,22 +508,21 @@ and notarization.
 
 ## Still open
 
-1. Divider drag is written but not verified with a real pointer.
+1. Key press to glyph is measured inside the app only; a display timestamp is
+   missing, see the performance table.
 2. Resize under `yes` was not re-measured, see the performance table. Typing
    during `yes` was not tested either.
-3. Bell sound and IME were never checked on screen.
-4. Key press to glyph is measured inside the app only; a display timestamp is
-   missing, see the performance table.
-5. White first frame on launch.
-6. Settings trim: patch `fs` and `settings_content` or leave them. Open
+3. White first frame on launch.
+4. Settings trim: patch `fs` and `settings_content` or leave them. Open
    decision. Recommend leave.
-7. Signing: ad-hoc only. No Developer ID certificate, no notarization.
+5. Signing: ad-hoc only. No Developer ID certificate, no notarization.
    Gatekeeper on another Mac asks for a right click, Open, on first launch.
-8. Not unit tested because they need a gpui window: `layout_grid`, paint,
+6. Not unit tested because they need a gpui window: `layout_grid`, paint,
    `cell_style`, `Pane::split` and `resize`, `search_highlights`.
-9. Clean build time before and after the prune was not measured.
+7. Clean build time before and after the prune was not measured.
 
-Closed since this list was first written: multi-window session (M9 status),
+Closed since this list was first written: divider drag (The Principal dragged
+both axes on 2026-12-06), bell and IME, multi-window session (M9 status),
 memory budget (4 full scrollbacks measured 162 MB against 170 MB), app icon
 (black rounded rectangle tile, `>` top left, TARS in morse bottom right, drawn
 by `scripts/make-icon.py`), install into `/Applications`.

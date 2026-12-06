@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS: &str = "{
   \"terminal\": {
     \"font_size\": 13,
     \"cursor_shape\": \"bar\",
+    \"bell\": \"system\",
     \"running_indicator\": true
   }
 }
@@ -96,11 +97,39 @@ pub fn change_setting(cx: &mut App, change: impl FnOnce(&mut serde_json::Value))
     cx.refresh_windows();
 }
 
+/// Zed ships with the bell off. A file that does not say gets the system
+/// sound, so the setting is only written when the user turns it off.
+fn with_default_bell(text: &str) -> String {
+    let plain = text
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&plain) else {
+        return text.to_string();
+    };
+    if !value.is_object() {
+        return text.to_string();
+    }
+    let terminal = value
+        .as_object_mut()
+        .expect("checked above")
+        .entry("terminal")
+        .or_insert_with(|| serde_json::json!({}));
+    if let Some(terminal) = terminal.as_object_mut() {
+        terminal
+            .entry("bell")
+            .or_insert_with(|| serde_json::json!("system"));
+    }
+    value.to_string()
+}
+
 fn apply_settings(cx: &mut App, text: &str) {
     RUNNING_INDICATOR.store(parse_running_indicator(text), Ordering::Relaxed);
     let path = settings_path();
+    let text = with_default_bell(text);
     let result =
-        cx.update_global::<SettingsStore, _>(|store, cx| store.set_user_settings(text, cx));
+        cx.update_global::<SettingsStore, _>(|store, cx| store.set_user_settings(&text, cx));
     if let Some(error) = result.parse_error() {
         eprintln!(
             "settings error in {} (other values may still apply): {error}",
@@ -235,6 +264,19 @@ pub fn debug_state(cx: &App, user_bindings: usize) {
 #[cfg(test)]
 mod tests {
     use super::parse_running_indicator;
+
+    #[test]
+    fn bell_defaults_to_system_when_missing() {
+        use super::with_default_bell;
+        let filled = with_default_bell("{\"terminal\": {\"font_size\": 13}}");
+        assert!(filled.contains("\"bell\":\"system\""));
+        let kept = with_default_bell("{\"terminal\": {\"bell\": \"off\"}}");
+        assert!(!kept.contains("system"));
+        let commented = with_default_bell("{\n // note\n \"terminal\": {}\n}");
+        assert!(commented.contains("\"bell\":\"system\""));
+        let broken = "not json";
+        assert_eq!(with_default_bell(broken), broken);
+    }
 
     #[test]
     fn running_indicator_defaults_to_on_when_missing() {
