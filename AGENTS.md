@@ -58,7 +58,7 @@ Every new file carries the GPL header. Do not relicense anything.
 4. Do not write a comment unless the code is non-obvious. No section banners,
    no restating the function name, no plan references in code.
 5. No emojis, no decorative characters, no em dashes. Plain English in docs
-   and in the response to The Principal.
+   and in every response.
 6. Never claim a UI works without looking at it. `cargo run -p tars`, then a
    screenshot, then `vision` on the screenshot. Rust compiling is not proof.
 7. Never invent a gpui or Zed API. Read the source in `vendor/zed/crates` or
@@ -181,8 +181,8 @@ The budget table is in `PLAN.md`. These are the rules that keep us inside it.
 - Measure in release. `cargo run --release -p tars -- --stats` prints boot
   phases, frame times and input latency. A perf claim without those numbers is
   not a claim.
-- If a feature would blow the budget, report the trade-off to The Principal
-  instead of shipping it and hoping.
+- If a feature would blow the budget, stop and report the trade-off instead of
+  shipping it and hoping.
 
 ## Layout
 
@@ -263,11 +263,8 @@ Cutting them means patching `fs`; the decision is open in `PLAN.md`.
 Not because they are bad. Because they are editor product and we are not an
 editor. `PLAN.md` has the full keep list.
 
-## Working with The Principal
+## Commit messages
 
-Address him as The Principal. Report in his format: answer first, then facts as
-bullets with the tool and target that produced them. Long work ends with a
-delta, not a re-summary. If you disagree with a spec, say so before building it.
-
-Commit messages are one line: `type: subject`, lowercase, imperative, under 72
-characters, plain `git commit -m`. No body.
+One line: `type: subject`, lowercase, imperative, under 72 characters, plain
+`git commit -m`. No scope, no body. Types: fix, feat, docs, refactor, perf,
+test, chore, ci.

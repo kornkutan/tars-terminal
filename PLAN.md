@@ -3,7 +3,7 @@
 A terminal emulator built from Zed's shell, with all editor capability removed.
 Status: M1 to M9 done, each with a status section below, every gate met.
 Nothing is in progress. The "Still open" list at the end holds only items that
-wait on The Principal or were decided to be left.
+wait on the maintainer or were decided to be left.
 
 ## Goal
 
@@ -248,7 +248,7 @@ with only the keep list present.
 
 M8, packaging, 1 day.
 `cargo-bundle` dmg for macOS, app icon, version stamp, first-run directory
-creation, signing if The Principal provides a certificate.
+creation, signing if a certificate is provided.
 Gate: open the dmg, drag to Applications, launch, terminal works.
 
 M9, menus and day to day use, added 2026-12-06.
@@ -275,7 +275,7 @@ Total: about two weeks of agent work with the gates above.
 - Perf regressions hide in dev builds. A perf claim comes from a release build
   with `--stats` numbers attached, or it is not a claim.
 
-## Decided by The Principal
+## Decided by the maintainer
 
 1. macOS only for now.
 2. Config directory is `~/.config/tars-terminal`.
@@ -318,7 +318,7 @@ release build with `screencapture` then `vision`:
 | Scrollbar | thumb at the bottom with 300 lines of output, drag reaches line 118, track click reaches line 19 |
 | Shell exit | `exit` closes its tab (changed on 2026-12-06; before that the tab showed `[exited]` and stayed) |
 
-Bell and IME were checked by The Principal on 2026-12-06: Thai composing
+Bell and IME were checked by the maintainer on 2026-12-06: Thai composing
 text and committed text render; the bell was silent because Zed's default is
 `bell: off`, so the app now fills `terminal.bell: "system"` when the file does
 not say, and a bell rings a frame later even without output.
@@ -347,11 +347,11 @@ app numbers are a floor plus display scheduling. gpui exposes no presented-time
 hook, so the last step to the glass cannot be measured without a vendor patch
 or a high speed camera. The key to frame number is mostly the wait for the
 next display tick: 8.8 ms p95 idle on the laptop panel, and 31.8 ms p95 while
-`yes` streams, when frames come every 33 ms. The Principal decided to gate on
+`yes` streams, when frames come every 33 ms. the maintainer decided to gate on
 key to wakeup only, see the third round of decisions.
 
 Memory is about 23 MB per pane with a full 10k line scrollback. The 120 MB
-budget could not hold 4 such panes. The Principal raised it to 170 MB on
+budget could not hold 4 such panes. the maintainer raised it to 170 MB on
 2026-12-06.
 
 ## M3 status: tabs, done
@@ -374,11 +374,11 @@ a 2x2 grid where every pane has its own tab strip and accepts input, `cmd-alt`
 plus an arrow moves focus to the right pane in all four directions, `cmd-w` on
 a pane with one tab removes it and its sibling takes the space.
 
-Divider drag verified by The Principal with a real pointer on 2026-12-06:
+Divider drag verified by the maintainer with a real pointer on 2026-12-06:
 `cmd-d` then a drag to one third, and `cmd-shift-d` then a drag upwards, both
 followed the pointer.
 
-Testing note: The Principal works on the main display while agents test, so
+Testing note: the maintainer works on the main display while agents test, so
 test windows open on the laptop screen (`TARS_WINDOW_ORIGIN=3406,1727
 TARS_HEADLESS=1`) and input comes from `TARS_KEYS_SEQ`, never from System
 Events keystrokes, which land in whatever window the human is typing into.
@@ -479,8 +479,8 @@ and its dmg step drives Finder. `scripts/bundle.sh` does the same with
 `codesign` and `hdiutil`, about 70 lines.
 
 The icon was drawn in code (PIL and numpy): a black rounded rectangle tile,
-prompt and morse. The drawing script was removed on 2026-12-06 by The
-Principal; `apps/tars/resources/icon.png` and `AppIcon.icns` are tracked and
+prompt and morse. The drawing script was removed on 2026-12-06 by the
+maintainer; `apps/tars/resources/icon.png` and `AppIcon.icns` are tracked and
 are the only source now.
 
 Done later on 2026-12-06: installed into `/Applications` by the agent with a
@@ -534,17 +534,17 @@ Nothing is being worked on. What remains is parked:
 
 1. Signing and notarization: ad-hoc only. No Developer ID certificate, no
    notarization. Gatekeeper on another Mac asks for a right click, Open, on
-   first launch. The Principal will do this later.
+   first launch. To be done later.
 2. Settings trim: patch `fs` and `settings_content` or leave them. Decided to
    leave as is.
 3. `paint` and the theme colour half of `cell_style` have no unit test; both
    need a gpui window or a `Theme`. Decided to leave as is.
 
-Dropped by The Principal on 2026-12-06: the white first frame on launch. It
+Dropped by the maintainer on 2026-12-06: the white first frame on launch. It
 was listed from an earlier session and never reproduced (screen recordings of
 the laptop panel showed no bright frame). It is no longer tracked.
 
-Closed since the list was first written: divider drag (The Principal dragged
+Closed since the list was first written: divider drag (the maintainer dragged
 both axes on 2026-12-06), bell and IME, multi-window session (M9 status),
 memory budget (4 full scrollbacks measured 162 MB against 170 MB), app icon
 (black rounded rectangle tile, `>` top left, TARS in morse bottom right, drawn
@@ -563,7 +563,7 @@ Not planned, not started. Candidates named so far, in no order:
 
 Anything new starts as its own milestone here.
 
-## Decided by The Principal, second round
+## Decided by the maintainer, second round
 
 1. Settings: terminal related only. `settings.json` carries theme, terminal
    font and size, cursor, scrollback, bell, shell, keymap. No editor keys, no
@@ -575,7 +575,7 @@ Anything new starts as its own milestone here.
    `MWi` at 16 px, Helvetica measures 31.98. No font override in our code, we
    take Zed's defaults.
 
-## Decided by The Principal, third round
+## Decided by the maintainer, third round
 
 1. Key latency is measured to the end of the drawn frame, not to the glass.
    No vendor patch for a display timestamp. The gate is key to wakeup against
@@ -585,7 +585,7 @@ Anything new starts as its own milestone here.
 3. Git: private repo `kornkutan/tars-terminal`, one branch, `develop`. No
    `main`.
 
-## Decided by The Principal, fourth round
+## Decided by the maintainer, fourth round
 
 1. The white first frame on launch is dropped from tracking.
 2. Settings trim stays as is: no vendor patch for `fs` or `settings_content`.
