@@ -1249,7 +1249,8 @@ impl Element for TerminalElement {
                         .advance(font_id, font_pixels, 'm')
                         .unwrap()
                         .width;
-                    gutter = cell_width;
+                    // Text starts flush with the top left corner, no gutter.
+                    gutter = px(0.);
 
                     let mut size = bounds.size;
                     size.width -= gutter;
@@ -1265,12 +1266,9 @@ impl Element for TerminalElement {
                     let mut origin = bounds.origin;
                     origin.x += gutter;
 
-                    if matches!(self.terminal_view.read(cx).mode, TerminalMode::Standalone) {
-                        let should_anchor_to_bottom = {
-                            let content = self.terminal.read(cx).last_content();
-                            content.mode.contains(Modes::ALT_SCREEN)
-                                || (content.scrolled_to_bottom && content.bottom_row_occupied)
-                        };
+                    {
+                        // Whole rows only; the leftover under one row stays empty
+                        // at the bottom so the first line hugs the top edge.
                         let scale_factor = window.scale_factor();
                         let line_height_pixels = px(line_height);
                         let line_height_device_px = (f32::from(line_height_pixels) * scale_factor)
@@ -1280,21 +1278,10 @@ impl Element for TerminalElement {
                             (f32::from(available_height) * scale_factor)
                                 .floor()
                                 .max(0.0) as i32;
-
                         let rows =
                             ((available_height_device_px / line_height_device_px) as usize).max(1);
                         let snapped_height_device_px = (rows as i32) * line_height_device_px;
-                        let padding_device_px =
-                            (available_height_device_px - snapped_height_device_px).max(0);
-
-                        let snapped_height =
-                            px(snapped_height_device_px as f32 / scale_factor.max(1.0));
-                        let padding = px(padding_device_px as f32 / scale_factor.max(1.0));
-
-                        size.height = snapped_height;
-                        if should_anchor_to_bottom {
-                            origin.y += padding;
-                        }
+                        size.height = px(snapped_height_device_px as f32 / scale_factor.max(1.0));
                     }
 
                     // Snap to device pixels to avoid subpixel jitter while resizing.

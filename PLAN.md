@@ -460,6 +460,8 @@ Not done: real signing, notarization, install into `/Applications`.
 - Right click on the terminal opens Copy, Paste, Select All, Clear Screen. A
   program that asked for mouse reporting keeps the right click for itself.
 - Title bar is 32 px and tabs are square corners.
+- Terminal text starts flush with the top left corner: no left gutter, and the
+  leftover under the last full row stays empty at the bottom.
 - Checked on screen 2026-12-06: menus listed through System Events, Dark Theme
   applied with the check mark following, `cmd-t` opened a second tab, Close Tab
   closed it, Select All highlighted the buffer, About window rendered, right
