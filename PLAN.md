@@ -1,7 +1,8 @@
 # TARS Terminal: plan
 
 A terminal emulator built from Zed's shell, with all editor capability removed.
-Status: M1 to M3, M5 done. M4, M6, M7 and M8 built with checks listed below.
+Status: M1 to M9 done, each with a status section below. What is left is in
+"Still open" at the end.
 
 ## Goal
 
@@ -71,17 +72,26 @@ Product services: `collab`, `collab_ui`, `client`, `rpc`, `remote`,
 `extensions*`, `auto_update*`, `crashes`, `feedback`, `journal`, `sandbox*`,
 `dev_container`, `eval_*`, `benchmarks`, `zed` itself.
 
-### Write new (about 4,700 lines)
+### Write new (14 files, 8,059 lines as of 2026-12-06)
 
 | Module | Lines | Job |
 |---|---|---|
-| `terminal/element.rs` | 1800 | cell grid layout and paint, cursor, backgrounds, hitbox, IME bounds, URL hover |
-| `terminal/view.rs` | 1500 | focus, key dispatch, mouse selection, clipboard, paste, links, scroll |
-| `pane.rs` | 500 | tab strip plus recursive split node |
-| `app.rs` | 300 | root view, window options, custom title bar |
-| `config.rs` | 300 | settings and keymap file paths, schema registration |
-| `session.rs` | 300 | JSON tab and split restore |
-| `title_bar.rs` | 250 | traffic light inset, tab strip, window drag |
+| `terminal/element.rs` | 2764 | cell grid layout and paint, cursor, backgrounds, hitbox, IME bounds, URL hover |
+| `terminal/view.rs` | 1188 | focus, key dispatch, mouse selection, clipboard, paste, links, scroll, running indicator |
+| `terminal/search.rs` | 375 | search in scrollback |
+| `terminal/scrollbar.rs` | 314 | scrollbar |
+| `terminal/types.rs` | 103 | local cell and highlight types |
+| `terminal/links.rs` | 85 | URL and path hover text |
+| `pane.rs` | 1616 | tab strip, tabs, recursive split node, session snapshot |
+| `main.rs` | 317 | boot, keys, window creation, session restore |
+| `config.rs` | 268 | settings and keymap files |
+| `stats.rs` | 257 | `--stats` boot, frame and key timing |
+| `session.rs` | 421 | JSON file, one entry per window |
+| `menu.rs` | 175 | menu bar and its actions |
+| `app.rs` | 75 | root view: title bar with the tab strip, terminal pane |
+
+`title_bar.rs` from the first sketch was not needed: the tab strip is the
+title bar and lives in `pane.rs` and `app.rs`.
 
 ## Performance is the point
 
@@ -240,6 +250,12 @@ M8, packaging, 1 day.
 creation, signing if The Principal provides a certificate.
 Gate: open the dmg, drag to Applications, launch, terminal works.
 
+M9, menus and day to day use, added 2026-12-06.
+Menu bar, About, context menu, font and theme from the menu, app icon drawn in
+code, running indicator, tab selection and drag, `exit` closes its tab,
+session for every window.
+Gate: each item seen on screen from a release build, see M9 status.
+
 Total: about two weeks of agent work with the gates above.
 
 ## Risks
@@ -299,7 +315,7 @@ release build with `screencapture` then `vision`:
 | Mouse drag selection | lines 126 to 129 highlighted after a drag |
 | Cursor blink | timer runs only while the view is focused, solid for 500 ms after a key |
 | Scrollbar | thumb at the bottom with 300 lines of output, drag reaches line 118, track click reaches line 19 |
-| Shell exit | `exit` keeps the last frame, the tab shows `[exited]`, the window stays open |
+| Shell exit | `exit` closes its tab (changed on 2026-12-06; before that the tab showed `[exited]` and stayed) |
 
 Not verified this session: bell sound, IME.
 
@@ -334,9 +350,10 @@ budget could not hold 4 such panes. The Principal raised it to 170 MB on
 `TARS_KEYS_SEQ` and checked on screen with `screencapture` plus `vision`: three
 tabs run three different shells (`vim`, `sh`, `top`), `cmd-w` on the middle tab
 leaves the left neighbor active, `cmd-}` and `cmd-{` move to the next and
-previous tab, `ctrl-shift-tab` moves back, an exited shell shows `[exited]`,
-`cmd-w` on the last tab quits the app. Clicking a tab and `ctrl-tab` were
-driven with a real mouse and keys earlier the same day.
+previous tab, `ctrl-shift-tab` moves back. At that time an exited shell showed `[exited]`
+and `cmd-w` on the last tab quit the app; since 2026-12-06 `exit` closes its
+tab and the app quits when the last window closes. Clicking a tab and
+`ctrl-tab` were driven with a real mouse and keys earlier the same day.
 
 Known: tabs cap at 220 px, so the strip is mostly empty in a 1100 px window.
 
@@ -392,12 +409,12 @@ with `screencapture` plus `vision` and the debug logs:
 | Search | `cmd-f` then `25` finds 13 matches in scrollback, weak highlight on all, strong on the active; `enter` and `shift-enter` cycle with wrap; `escape` closes and clears |
 | Shell sees nothing | while search is open the typed query lands in the search only |
 
-Behavior to know: `-d` starts a fresh session and replaces the saved one. With
-several windows open, only the last window's tree is saved. Links inside a
-mouse reporting app need the `open_links_in_mouse_mode` setting.
+Behavior to know: `-d` applies to the first window and that window's entry is
+replaced on its next save. Links inside a mouse reporting app need the
+`open_links_in_mouse_mode` setting.
 
-Dropped: vi mode (not cheap). Still missing from the original M6 list: a
-proper multi-window session.
+Dropped: vi mode (not cheap). The multi-window session was missing here and
+was built later, see M9 status.
 
 ## M7 status: prune and rebrand, built, gate met
 
@@ -407,7 +424,7 @@ proper multi-window session.
 | Lock file | 1814 packages down to 1018. No version of a crate in the `tars` build changed |
 | Vendored tree | 255 crate directories down to 61, 400k lines of Rust, 58 MB on disk. `crates/zed` stays because `release_channel` includes `crates/zed/RELEASE_CHANNEL` at compile time |
 | Rebrand | `APP_NAME = "tars-terminal"`, the one source patch, re-applied by `scripts/bootstrap.sh`. Bundle id was already `dev.tars.Terminal` |
-| GPL headers | all 13 files under `apps/tars/src` start with the SPDX line |
+| GPL headers | all files under `apps/tars/src` start with the SPDX line (13 then, 14 after `menu.rs` was added) |
 | Unit tests | `cargo test -p tars`: 37 pass. The ported test module never compiled here: 8 unusable tests dropped, 16 plain tests added for block characters, search matching and pane geometry |
 | Fresh clone gate | `git clone`, `scripts/bootstrap.sh`, `cargo build -p tars` in `/tmp`: exit 0, no warnings |
 | On screen | release build from the pruned tree: window, tab, colored text, cursor (`vision` on the screenshot) |
@@ -440,7 +457,9 @@ The icon is drawn by `scripts/make-icon.py` (PIL and numpy): tile, prompt and
 morse. Nine Higgsfield images (Seedream 5.0 Lite) were tried first and dropped;
 GPT Image 2.6, Recraft and Nano Banana need a paid plan.
 
-Not done: real signing, notarization, install into `/Applications`.
+Done later on 2026-12-06: installed into `/Applications` by the agent with a
+plain copy after `codesign --verify`, and launched. Not done: real signing
+and notarization.
 
 ## M9 status: menus, About, context menu, built, gate met
 
@@ -486,17 +505,24 @@ Not done: real signing, notarization, install into `/Applications`.
 ## Still open
 
 1. Divider drag is written but not verified with a real pointer.
-2. Memory budget against 4 full scrollbacks, see the performance table.
-3. Settings trim: patch `fs` and `settings_content` or leave them. Open decision.
-4. App icon: black squircle, white `>` top left, TARS in morse (`- .- .-. ...`)
-   in yellow bottom right, drawn in code by `scripts/make-icon.py`. The
-   Principal picked this layout. Tuning (dot size, glow, tile shade) is open.
-5. Signing: ad-hoc only. No Developer ID certificate. Gatekeeper on another
-   Mac asks for a right click, Open, on first launch.
-6. Install into `/Applications` and launch from Finder is not done by the
-   agent; it takes the keyboard and mouse. The Principal does the drag.
-7. Not unit tested because they need a gpui window: `layout_grid`, paint,
+2. Resize under `yes` was not re-measured, see the performance table. Typing
+   during `yes` was not tested either.
+3. Bell sound and IME were never checked on screen.
+4. Key press to glyph is measured inside the app only; a display timestamp is
+   missing, see the performance table.
+5. White first frame on launch.
+6. Settings trim: patch `fs` and `settings_content` or leave them. Open
+   decision. Recommend leave.
+7. Signing: ad-hoc only. No Developer ID certificate, no notarization.
+   Gatekeeper on another Mac asks for a right click, Open, on first launch.
+8. Not unit tested because they need a gpui window: `layout_grid`, paint,
    `cell_style`, `Pane::split` and `resize`, `search_highlights`.
+9. Clean build time before and after the prune was not measured.
+
+Closed since this list was first written: multi-window session (M9 status),
+memory budget (4 full scrollbacks measured 162 MB against 170 MB), app icon
+(black rounded rectangle tile, `>` top left, TARS in morse bottom right, drawn
+by `scripts/make-icon.py`), install into `/Applications`.
 
 ## Decided by The Principal, second round
 
