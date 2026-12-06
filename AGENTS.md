@@ -108,7 +108,9 @@ Settings are terminal related only: theme, terminal font and size, cursor shape
 and blink, scrollback, bell, shell and working directory, keymap, window
 options. No editor keys, no LSP keys, no AI keys, no project keys. If a feature
 needs a setting, add it to the terminal settings shape, not to Zed's editor
-settings. M5 builds this; until then the app runs on Zed's defaults.
+settings. The files are `~/.config/tars-terminal/settings.json` and `keymap.json`,
+loaded in `apps/tars/src/config.rs`. App code never calls the vendored `paths`
+functions for them: they point at `~/.config/zed`.
 
 
 ## Debug hooks
@@ -130,6 +132,7 @@ are the verification path for every UI gate.
 | `TARS_SPLITS` | `r` and `d` per split (right, down), applied to the focused pane 2 s after start |
 | `TARS_FOCUS` | `left,right,up,down` comma separated, focus moves 3 s after start |
 | `TARS_KEYS_SEQ` | comma separated keystrokes (`cmd-t`, `ctrl-tab`, `p`, `enter`), dispatched through the keymap 2 s after start, 300 ms apart |
+| `TARS_CONFIG_DIR` | read and write settings and keymap from this directory instead of `~/.config/tars-terminal` |
 | `TARS_HEADLESS` | when set, the app does not bring its window to the front at start, for tests that must not steal focus |
 | `TARS_QUIT` | quit after this many seconds and print the stats report, for headless perf runs |
 | `TARS_DEBUG` | extra chatter on the clipboard and action paths |

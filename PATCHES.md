@@ -10,4 +10,6 @@ line here. If it is not listed, it did not happen.
 | M7 (planned) | `crates/paths/src/paths.rs` | `APP_NAME = "tars-terminal"` | upstream documents this const as the fork hook; gives `~/.config/tars-terminal` and `~/Library/Application Support/tars-terminal` |
 | M7 (planned) | root `Cargo.toml` | drop the 190 unused members and delete their crate dirs | the prune |
 
+| M5 (avoided) | `crates/paths/src/paths.rs` | not patched | settings and keymap paths live in `apps/tars/src/config.rs`; the `APP_NAME` patch is still needed in M7 for the data and state directories |
+
 No source file inside `vendor/zed` has been edited so far.

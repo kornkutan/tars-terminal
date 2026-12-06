@@ -1,7 +1,7 @@
 # TARS Terminal: plan
 
 A terminal emulator built from Zed's shell, with all editor capability removed.
-Status: M1 to M3 done, M4 built with one check open (divider drag), M5 in progress.
+Status: M1 to M3 done, M4 built with one check open (divider drag), M5 done, M6 next.
 
 ## Goal
 
@@ -354,6 +354,27 @@ TARS_HEADLESS=1`) and input comes from `TARS_KEYS_SEQ`, never from System
 Events keystrokes, which land in whatever window the human is typing into.
 
 4. Memory budget is 170 MB for 4 panes, raised from 120 MB on 2026-12-06.
+
+## M5 status: settings and keymap, done
+
+`apps/tars/src/config.rs`. Gate met on 2026-12-06, release build, headless with
+`TARS_CONFIG_DIR`, checked on screen with `screencapture` plus `vision`:
+
+| Check | Result |
+| --- | --- |
+| First run | `settings.json` and `keymap.json` written when absent, never overwritten |
+| Font size | `terminal.font_size` 15 gives a 37 px line, 22 gives 50 px |
+| Theme | `"One Dark"` and `"Gruvbox Light"` both applied on the first frame |
+| Comments | `//` comments and a trailing comma parse |
+| Rebind | `ctrl-shift-l` bound to `terminal::Clear` clears the screen |
+| Remove | `cmd-k` and `cmd-t` set to `null` do nothing; a control run without the file opens a tab |
+| Bad input | a wrong type, an unknown action or an unknown theme is reported on stderr and the good values still apply |
+
+Deviation: "schema written on first run" became "default files written on first
+run", with no `$schema` URL because Zed's schema describes editor keys. Live
+reload is not built; changes apply on the next start.
+
+Not in M5: `tars --working-directory` moved to M6.
 
 ## Still open
 
