@@ -2,4 +2,3 @@
 vendor/zed
 .DS_Store
 apps/tars/resources/AppIcon.icns
-apps/tars/resources/icon.png
