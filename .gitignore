@@ -1,5 +1,4 @@
 /target
 vendor/zed
 .DS_Store
-apps/tars/resources/AppIcon.icns
 .context/

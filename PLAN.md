@@ -478,9 +478,10 @@ the prune changes manifest loading and resolution, not codegen.
 and its dmg step drives Finder. `scripts/bundle.sh` does the same with
 `codesign` and `hdiutil`, about 70 lines.
 
-The icon is drawn by `scripts/make-icon.py` (PIL and numpy): tile, prompt and
-morse. Nine Higgsfield images (Seedream 5.0 Lite) were tried first and dropped;
-GPT Image 2.6, Recraft and Nano Banana need a paid plan.
+The icon was drawn in code (PIL and numpy): a black rounded rectangle tile,
+prompt and morse. The drawing script was removed on 2026-12-06 by The
+Principal; `apps/tars/resources/icon.png` and `AppIcon.icns` are tracked and
+are the only source now.
 
 Done later on 2026-12-06: installed into `/Applications` by the agent with a
 plain copy after `codesign --verify`, and launched. Not done: real signing
@@ -547,7 +548,7 @@ Closed since the list was first written: divider drag (The Principal dragged
 both axes on 2026-12-06), bell and IME, multi-window session (M9 status),
 memory budget (4 full scrollbacks measured 162 MB against 170 MB), app icon
 (black rounded rectangle tile, `>` top left, TARS in morse bottom right, drawn
-by `scripts/make-icon.py`), install into `/Applications`, resize under `yes`,
+in code, the script is gone), install into `/Applications`, resize under `yes`,
 typing during `yes`, key latency (closed by decision, third round, item 1),
 unit tests for grid layout, cell text style, split and resize tree, and search
 highlights (28 tests), clean build time before and after the prune.

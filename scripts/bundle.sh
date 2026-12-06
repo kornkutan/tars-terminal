@@ -7,7 +7,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 cargo build --release -p tars "$@"
-python3 scripts/make-icon.py >/dev/null
 
 eval "$(python3 - <<'PY'
 import tomllib
