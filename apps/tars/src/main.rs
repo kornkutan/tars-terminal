@@ -46,7 +46,7 @@ fn main() -> Result<()> {
             stats::mark("settings");
             theme_settings::init(theme::LoadThemes::All(Box::new(assets::Assets)), cx);
             stats::mark("themes");
-            release_channel::init(semver::Version::new(0, 1, 0), cx);
+            release_channel::init(app_version(), cx);
             load_embedded_fonts(cx);
             stats::mark("fonts");
 
@@ -174,6 +174,12 @@ fn open_window(cx: &mut App, startup: pane::Startup) -> Result<()> {
     Ok(())
 }
 
+fn app_version() -> semver::Version {
+    env!("CARGO_PKG_VERSION")
+        .parse()
+        .expect("package version is valid semver")
+}
+
 struct Args {
     stats: bool,
     check_fonts: bool,
@@ -190,12 +196,18 @@ impl Args {
             match arg.as_str() {
                 "--stats" => stats = true,
                 "--check-fonts" => check_fonts = true,
+                "--version" | "-V" => {
+                    println!("tars {}", env!("CARGO_PKG_VERSION"));
+                    std::process::exit(0);
+                }
                 "--working-directory" | "-d" => match args.next() {
                     Some(path) => working_directory = Some(PathBuf::from(path)),
                     None => eprintln!("{arg} needs a directory path"),
                 },
                 "--help" | "-h" => {
-                    println!("tars [--stats] [--check-fonts] [--working-directory <path>]");
+                    println!(
+                        "tars [--stats] [--check-fonts] [--version] [--working-directory <path>]"
+                    );
                     std::process::exit(0);
                 }
                 other => eprintln!("ignoring unknown argument: {other}"),
