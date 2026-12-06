@@ -272,17 +272,30 @@ impl TerminalView {
         rows: usize,
     ) -> impl Iterator<Item = (Range, bool)> + '_ {
         let state = self.search.as_ref();
-        let active = state.and_then(|state| state.active);
-        let offset = display_offset as i32;
-        let rows = rows as i32;
-        state
-            .into_iter()
-            .flat_map(|state| state.matches.iter().enumerate())
-            .filter(move |(_, range)| {
-                range.end().line + offset >= 0 && range.start().line + offset < rows
-            })
-            .map(move |(index, range)| (*range, active == Some(index)))
+        visible_highlights(
+            state.map_or(&[] as &[Range], |state| state.matches.as_slice()),
+            state.and_then(|state| state.active),
+            display_offset,
+            rows,
+        )
     }
+}
+
+fn visible_highlights(
+    matches: &[Range],
+    active: Option<usize>,
+    display_offset: usize,
+    rows: usize,
+) -> impl Iterator<Item = (Range, bool)> + '_ {
+    let offset = display_offset as i32;
+    let rows = rows as i32;
+    matches
+        .iter()
+        .enumerate()
+        .filter(move |(_, range)| {
+            range.end().line + offset >= 0 && range.start().line + offset < rows
+        })
+        .map(move |(index, range)| (*range, active == Some(index)))
 }
 
 fn nearest_match(matches: &[Range], cursor: Option<Point>) -> Option<usize> {
@@ -371,5 +384,81 @@ mod tests {
                 "{query:?} produced the invalid pattern {pattern:?}"
             );
         }
+    }
+
+    #[test]
+    fn test_visible_highlights_keeps_the_whole_viewport() {
+        let matches = [
+            range((0, 0), (0, 3)),
+            range((4, 2), (4, 6)),
+            range((9, 0), (9, 1)),
+        ];
+
+        let highlights: Vec<_> = visible_highlights(&matches, None, 0, 10).collect();
+
+        assert_eq!(highlights.len(), 3);
+        assert_eq!(highlights[0].0, matches[0]);
+        assert_eq!(highlights[2].0, matches[2]);
+        assert!(highlights.iter().all(|(_, is_active)| !is_active));
+    }
+
+    #[test]
+    fn test_visible_highlights_drops_matches_above_and_below_the_viewport() {
+        let matches = [
+            range((-6, 0), (-6, 3)),
+            range((-1, 0), (0, 3)),
+            range((9, 0), (9, 1)),
+            range((10, 0), (10, 2)),
+        ];
+
+        let highlights: Vec<_> = visible_highlights(&matches, None, 0, 10).collect();
+
+        assert_eq!(highlights.len(), 2);
+        assert_eq!(highlights[0].0, matches[1]);
+        assert_eq!(highlights[1].0, matches[2]);
+    }
+
+    #[test]
+    fn test_visible_highlights_follows_the_display_offset() {
+        let matches = [
+            range((-14, 0), (-13, 4)),
+            range((-8, 0), (-7, 4)),
+            range((-3, 0), (-3, 4)),
+        ];
+
+        let highlights: Vec<_> = visible_highlights(&matches, None, 12, 10).collect();
+
+        assert_eq!(highlights.len(), 2);
+        assert_eq!(highlights[0].0, matches[1]);
+        assert_eq!(highlights[1].0, matches[2]);
+    }
+
+    #[test]
+    fn test_visible_highlights_marks_only_the_active_match() {
+        let matches = [
+            range((0, 0), (0, 3)),
+            range((2, 0), (2, 3)),
+            range((4, 0), (4, 3)),
+        ];
+
+        let highlights: Vec<_> = visible_highlights(&matches, Some(1), 0, 10).collect();
+
+        assert_eq!(
+            highlights
+                .iter()
+                .filter(|(_, is_active)| *is_active)
+                .count(),
+            1
+        );
+        assert!(highlights[1].1);
+        assert!(!highlights[0].1);
+
+        let highlights: Vec<_> = visible_highlights(&matches, Some(9), 0, 10).collect();
+        assert!(highlights.iter().all(|(_, is_active)| !is_active));
+    }
+
+    #[test]
+    fn test_visible_highlights_is_empty_without_matches() {
+        assert_eq!(visible_highlights(&[], Some(0), 0, 10).count(), 0);
     }
 }

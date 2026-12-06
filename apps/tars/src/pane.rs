@@ -124,7 +124,7 @@ impl Side {
 
 /// Address of a node in the split tree: one bit per level, set when the walk
 /// took the second child.
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 struct NodePath {
     bits: u64,
     depth: u8,
@@ -414,31 +414,11 @@ impl Pane {
     }
 
     fn node_at(&self, path: NodePath) -> Option<&PaneNode> {
-        let mut node = &self.root;
-        for depth in 0..path.depth {
-            let PaneNode::Split(split) = node else {
-                return None;
-            };
-            node = match path.side_at(depth) {
-                Side::A => &split.a,
-                Side::B => &split.b,
-            };
-        }
-        Some(node)
+        node_ref(&self.root, path)
     }
 
     fn node_at_mut(&mut self, path: NodePath) -> Option<&mut PaneNode> {
-        let mut node = &mut self.root;
-        for depth in 0..path.depth {
-            let PaneNode::Split(split) = node else {
-                return None;
-            };
-            node = match path.side_at(depth) {
-                Side::A => &mut split.a,
-                Side::B => &mut split.b,
-            };
-        }
-        Some(node)
+        node_ref_mut(&mut self.root, path)
     }
 
     fn leaf(&self, path: NodePath) -> Option<&Leaf> {
@@ -782,18 +762,10 @@ impl Pane {
             active: 0,
         });
 
-        let Some(slot) = self.node_at_mut(path) else {
+        let Some(new_path) = split_node(&mut self.root, path, axis, new_leaf) else {
             return;
         };
-        let old = std::mem::replace(slot, PaneNode::empty());
-        *slot = PaneNode::Split(Split {
-            axis,
-            a: Box::new(old),
-            b: Box::new(new_leaf),
-            fraction: 0.5,
-        });
-
-        self.focused = path.child(Side::B);
+        self.focused = new_path;
         self.focus_active_tab(window, cx);
         self.schedule_session_save(window, cx);
     }
@@ -866,26 +838,25 @@ impl Pane {
             return;
         }
         let available = event.bounds.size.along(axis) - px(DIVIDER_SIZE);
-        if available <= px(0.) {
-            return;
-        }
         let min_px = if axis == Axis::Horizontal {
             MIN_PANE_WIDTH
         } else {
             MIN_PANE_HEIGHT
         };
-        let min = (px(min_px) / available).min(0.45);
         let offset = event.event.position.along(axis) - event.bounds.origin.along(axis);
-        let fraction = (offset / available).clamp(min, 1.0 - min);
+        let Some(fraction) = divider_fraction(f32::from(offset), f32::from(available), min_px)
+        else {
+            return;
+        };
 
-        let Some(PaneNode::Split(split)) = self.node_at_mut(path) else {
+        let Some(split_fraction) = split_fraction_mut(&mut self.root, path) else {
             return;
         };
         cx.stop_propagation();
-        if (split.fraction - fraction).abs() < 0.001 {
+        if (*split_fraction - fraction).abs() < 0.001 {
             return;
         }
-        split.fraction = fraction;
+        *split_fraction = fraction;
         cx.notify();
     }
 
@@ -1080,6 +1051,70 @@ fn node_path(steps: &[bool]) -> NodePath {
         path = path.child(if *step { Side::B } else { Side::A });
     }
     path
+}
+
+fn node_ref(node: &PaneNode, path: NodePath) -> Option<&PaneNode> {
+    let mut node = node;
+    for depth in 0..path.depth {
+        let PaneNode::Split(split) = node else {
+            return None;
+        };
+        node = match path.side_at(depth) {
+            Side::A => &split.a,
+            Side::B => &split.b,
+        };
+    }
+    Some(node)
+}
+
+fn node_ref_mut(node: &mut PaneNode, path: NodePath) -> Option<&mut PaneNode> {
+    let mut node = node;
+    for depth in 0..path.depth {
+        let PaneNode::Split(split) = node else {
+            return None;
+        };
+        node = match path.side_at(depth) {
+            Side::A => &mut split.a,
+            Side::B => &mut split.b,
+        };
+    }
+    Some(node)
+}
+
+/// Turns the leaf at `path` into a split with `new_leaf` on the second side and
+/// returns the address of that new side.
+fn split_node(
+    node: &mut PaneNode,
+    path: NodePath,
+    axis: Axis,
+    new_leaf: PaneNode,
+) -> Option<NodePath> {
+    let slot = node_ref_mut(node, path)?;
+    let old = std::mem::replace(slot, PaneNode::empty());
+    *slot = PaneNode::Split(Split {
+        axis,
+        a: Box::new(old),
+        b: Box::new(new_leaf),
+        fraction: 0.5,
+    });
+    Some(path.child(Side::B))
+}
+
+fn split_fraction_mut(node: &mut PaneNode, path: NodePath) -> Option<&mut f32> {
+    match node_ref_mut(node, path)? {
+        PaneNode::Split(split) => Some(&mut split.fraction),
+        PaneNode::Leaf(_) => None,
+    }
+}
+
+/// Divider position as a fraction of the space beside it, clamped so neither
+/// side drops below `min_px` and never past a 45/55 split.
+fn divider_fraction(offset: f32, available: f32, min_px: f32) -> Option<f32> {
+    if available <= 0.0 {
+        return None;
+    }
+    let min = (min_px / available).min(0.45);
+    Some((offset / available).clamp(min, 1.0 - min))
 }
 
 fn build_node(
@@ -1612,5 +1647,169 @@ mod tests {
             nearest_leaf_id(&pane, node_path(&[false, false, true]), Direction::Right),
             None
         );
+    }
+
+    fn split_of(axis: Axis, a: PaneNode, b: PaneNode, fraction: f32) -> PaneNode {
+        PaneNode::Split(Split {
+            axis,
+            a: Box::new(a),
+            b: Box::new(b),
+            fraction,
+        })
+    }
+
+    #[test]
+    fn test_split_node_wraps_the_leaf_and_points_at_the_new_side() {
+        let mut tree = PaneNode::empty();
+
+        let path = split_node(
+            &mut tree,
+            NodePath::root(),
+            Axis::Horizontal,
+            PaneNode::empty(),
+        )
+        .expect("splitting a leaf should succeed");
+
+        assert_eq!(path, node_path(&[true]));
+        let PaneNode::Split(split) = &tree else {
+            panic!("root should be a split")
+        };
+        assert_eq!(split.axis, Axis::Horizontal);
+        assert_eq!(split.fraction, 0.5);
+        assert!(matches!(split.a.as_ref(), PaneNode::Leaf(_)));
+        assert!(matches!(split.b.as_ref(), PaneNode::Leaf(_)));
+    }
+
+    #[test]
+    fn test_split_node_keeps_the_axis_it_was_given() {
+        let mut tree = PaneNode::empty();
+
+        split_node(
+            &mut tree,
+            NodePath::root(),
+            Axis::Vertical,
+            PaneNode::empty(),
+        );
+
+        let PaneNode::Split(split) = &tree else {
+            panic!("root should be a split")
+        };
+        assert_eq!(split.axis, Axis::Vertical);
+    }
+
+    #[test]
+    fn test_split_node_works_inside_a_nested_split() {
+        let mut tree = split_of(Axis::Horizontal, PaneNode::empty(), PaneNode::empty(), 0.5);
+
+        let path = split_node(
+            &mut tree,
+            node_path(&[false]),
+            Axis::Vertical,
+            PaneNode::empty(),
+        )
+        .expect("splitting the first leaf should succeed");
+
+        assert_eq!(path, node_path(&[false, true]));
+        let PaneNode::Split(outer) = &tree else {
+            panic!("root should still be a split")
+        };
+        assert_eq!(outer.fraction, 0.5);
+        assert!(matches!(outer.b.as_ref(), PaneNode::Leaf(_)));
+
+        let Some(PaneNode::Split(inner)) = node_ref(&tree, node_path(&[false])) else {
+            panic!("first child should now be a split")
+        };
+        assert_eq!(inner.axis, Axis::Vertical);
+        assert_eq!(inner.fraction, 0.5);
+    }
+
+    #[test]
+    fn test_split_node_refuses_a_path_through_a_leaf() {
+        let mut tree = PaneNode::empty();
+
+        assert_eq!(
+            split_node(
+                &mut tree,
+                node_path(&[false]),
+                Axis::Horizontal,
+                PaneNode::empty()
+            ),
+            None
+        );
+        assert!(matches!(tree, PaneNode::Leaf(_)));
+    }
+
+    #[test]
+    fn test_split_node_refuses_a_path_that_does_not_exist() {
+        let mut tree = split_of(Axis::Horizontal, PaneNode::empty(), PaneNode::empty(), 0.5);
+
+        assert_eq!(
+            split_node(
+                &mut tree,
+                node_path(&[true, true]),
+                Axis::Horizontal,
+                PaneNode::empty()
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn test_split_fraction_mut_resizes_the_first_and_second_child() {
+        let mut tree = split_of(
+            Axis::Horizontal,
+            PaneNode::empty(),
+            split_of(Axis::Vertical, PaneNode::empty(), PaneNode::empty(), 0.5),
+            0.5,
+        );
+
+        *split_fraction_mut(&mut tree, NodePath::root()).unwrap() = 0.3;
+        *split_fraction_mut(&mut tree, node_path(&[true])).unwrap() = 0.7;
+
+        let PaneNode::Split(outer) = &tree else {
+            panic!("root should be a split")
+        };
+        assert_eq!(outer.fraction, 0.3);
+        let PaneNode::Split(inner) = outer.b.as_ref() else {
+            panic!("second child should be a split")
+        };
+        assert_eq!(inner.fraction, 0.7);
+    }
+
+    #[test]
+    fn test_split_fraction_mut_rejects_a_leaf_and_a_missing_path() {
+        let mut leaf = PaneNode::empty();
+        assert!(split_fraction_mut(&mut leaf, NodePath::root()).is_none());
+
+        let mut tree = split_of(Axis::Horizontal, PaneNode::empty(), PaneNode::empty(), 0.5);
+        assert!(split_fraction_mut(&mut tree, node_path(&[false])).is_none());
+        assert!(split_fraction_mut(&mut tree, node_path(&[true, true])).is_none());
+    }
+
+    #[test]
+    fn test_divider_fraction_clamps_both_ends() {
+        let fraction = divider_fraction(500.0, 1000.0, MIN_PANE_WIDTH).unwrap();
+        assert!((fraction - 0.5).abs() < 1e-6);
+
+        let low = divider_fraction(-500.0, 1000.0, MIN_PANE_WIDTH).unwrap();
+        assert!((low - 0.14).abs() < 1e-6);
+
+        let high = divider_fraction(5000.0, 1000.0, MIN_PANE_WIDTH).unwrap();
+        assert!((high - 0.86).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_divider_fraction_caps_the_minimum_at_45_percent() {
+        let low = divider_fraction(-100.0, 200.0, MIN_PANE_WIDTH).unwrap();
+        assert!((low - 0.45).abs() < 1e-6);
+
+        let high = divider_fraction(300.0, 200.0, MIN_PANE_HEIGHT).unwrap();
+        assert!((high - 0.55).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_divider_fraction_rejects_an_empty_span() {
+        assert_eq!(divider_fraction(10.0, 0.0, MIN_PANE_WIDTH), None);
+        assert_eq!(divider_fraction(10.0, -6.0, MIN_PANE_WIDTH), None);
     }
 }

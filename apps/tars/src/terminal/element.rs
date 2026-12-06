@@ -875,73 +875,24 @@ impl TerminalElement {
         contrast_cache: &mut HashMap<(Hsla, Hsla), Hsla>,
     ) -> TextRun {
         let skip_contrast = Self::is_app_chosen_exact_color(&fg);
-        let mut fg = convert_color(&fg, colors);
+        let fg = convert_color(&fg, colors);
         let bg = convert_color(&bg, colors);
 
-        if minimum_contrast > 0.0
-            && !skip_contrast
-            && !Self::is_decorative_character(cell.character())
-        {
-            fg = *contrast_cache
-                .entry((fg, bg))
-                .or_insert_with(|| ensure_minimum_contrast(fg, bg, minimum_contrast));
-        }
-
-        // Use a dim multiplier that stays close to the existing Alacritty look.
-        if cell.is_dim() {
-            fg.a *= 0.7;
-        }
-
-        let underline =
-            (cell.has_underline() || cell.hyperlink().is_some()).then(|| UnderlineStyle {
-                color: Some(fg),
-                thickness: Pixels::from(1.0),
-                wavy: cell.has_undercurl(),
-            });
-
-        let strikethrough = cell.has_strikeout().then(|| StrikethroughStyle {
-            color: Some(fg),
-            thickness: Pixels::from(1.0),
-        });
-
-        let weight = if cell.is_bold() {
-            FontWeight::BOLD
-        } else {
-            text_style.font_weight
-        };
-
-        let style = if cell.is_italic() {
-            FontStyle::Italic
-        } else {
-            FontStyle::Normal
-        };
-
-        let mut result = TextRun {
-            len: cell.character().len_utf8(),
-            color: fg,
-            background_color: None,
-            font: Font {
-                weight,
-                style,
-                ..text_style.font()
+        cell_text_run(
+            cell.character(),
+            point,
+            CellFlags {
+                hyperlink: !cell.has_underline() && cell.hyperlink().is_some(),
+                ..CellFlags::from_cell(cell)
             },
-            underline,
-            strikethrough,
-        };
-
-        if let Some((style, range)) = hyperlink
-            && range.contains(point)
-        {
-            if let Some(underline) = style.underline {
-                result.underline = Some(underline);
-            }
-
-            if let Some(color) = style.color {
-                result.color = color;
-            }
-        }
-
-        result
+            skip_contrast,
+            fg,
+            bg,
+            text_style,
+            hyperlink,
+            minimum_contrast,
+            contrast_cache,
+        )
     }
 
     fn register_mouse_listeners(
@@ -1239,7 +1190,6 @@ impl Element for TerminalElement {
 
                 let text_system = cx.text_system();
                 let _player_color = theme.players().local();
-                let gutter;
                 let (dimensions, line_height_px) = {
                     let rem_size = window.rem_size();
                     let font_pixels = text_style.font_size.to_pixels(rem_size);
@@ -1250,53 +1200,16 @@ impl Element for TerminalElement {
                         .advance(font_id, font_pixels, 'm')
                         .unwrap()
                         .width;
-                    // Text starts flush with the top left corner, no gutter.
-                    gutter = px(0.);
-
-                    let mut size = bounds.size;
-                    size.width -= gutter;
-                    let available_height = size.height;
-
-                    // https://github.com/zed-industries/zed/issues/2750
-                    // if the terminal is one column wide, rendering 🦀
-                    // causes alacritty to misbehave.
-                    if size.width < cell_width * 2.0 {
-                        size.width = cell_width * 2.0;
-                    }
-
-                    let mut origin = bounds.origin;
-                    origin.x += gutter;
-
-                    {
-                        // Whole rows only; the leftover under one row stays empty
-                        // at the bottom so the first line hugs the top edge.
-                        let scale_factor = window.scale_factor();
-                        let line_height_pixels = px(line_height);
-                        let line_height_device_px = (f32::from(line_height_pixels) * scale_factor)
-                            .round()
-                            .max(1.0) as i32;
-                        let available_height_device_px =
-                            (f32::from(available_height) * scale_factor)
-                                .floor()
-                                .max(0.0) as i32;
-                        let rows =
-                            ((available_height_device_px / line_height_device_px) as usize).max(1);
-                        let snapped_height_device_px = (rows as i32) * line_height_device_px;
-                        size.height = px(snapped_height_device_px as f32 / scale_factor.max(1.0));
-                    }
-
-                    // Snap to device pixels to avoid subpixel jitter while resizing.
-                    // Terminal rendering is grid-based; allowing fractional origins can cause the
-                    // glyph rasterization to shift between frames, which looks like flicker.
-                    let scale_factor = window.scale_factor();
-                    let snap_px = |value: Pixels| {
-                        Pixels::from((f32::from(value) * scale_factor).floor() / scale_factor)
-                    };
-                    origin.x = snap_px(origin.x);
-                    origin.y = snap_px(origin.y);
 
                     (
-                        TerminalBounds::new(px(line_height), cell_width, Bounds { origin, size }),
+                        fit_grid_bounds(
+                            bounds.origin,
+                            bounds.size,
+                            cell_width,
+                            line_height,
+                            px(0.),
+                            window.scale_factor(),
+                        ),
                         line_height,
                     )
                 };
@@ -1914,6 +1827,145 @@ fn paint_range_lines(
         };
         window.paint_quad(fill(bounds, color));
     }
+}
+
+#[derive(Clone, Copy, Default)]
+struct CellFlags {
+    bold: bool,
+    italic: bool,
+    dim: bool,
+    underline: bool,
+    undercurl: bool,
+    strikeout: bool,
+    hyperlink: bool,
+}
+
+impl CellFlags {
+    fn from_cell(cell: &Cell) -> Self {
+        Self {
+            bold: cell.is_bold(),
+            italic: cell.is_italic(),
+            dim: cell.is_dim(),
+            underline: cell.has_underline(),
+            undercurl: cell.has_undercurl(),
+            strikeout: cell.has_strikeout(),
+            hyperlink: false,
+        }
+    }
+}
+
+fn cell_text_run(
+    character: char,
+    point: Point,
+    flags: CellFlags,
+    skip_contrast: bool,
+    mut fg: Hsla,
+    bg: Hsla,
+    text_style: &TextStyle,
+    hyperlink: Option<(HighlightStyle, &Range)>,
+    minimum_contrast: f32,
+    contrast_cache: &mut HashMap<(Hsla, Hsla), Hsla>,
+) -> TextRun {
+    if minimum_contrast > 0.0
+        && !skip_contrast
+        && !TerminalElement::is_decorative_character(character)
+    {
+        fg = *contrast_cache
+            .entry((fg, bg))
+            .or_insert_with(|| ensure_minimum_contrast(fg, bg, minimum_contrast));
+    }
+
+    // Use a dim multiplier that stays close to the existing Alacritty look.
+    if flags.dim {
+        fg.a *= 0.7;
+    }
+
+    let underline = (flags.underline || flags.hyperlink).then(|| UnderlineStyle {
+        color: Some(fg),
+        thickness: Pixels::from(1.0),
+        wavy: flags.undercurl,
+    });
+
+    let strikethrough = flags.strikeout.then(|| StrikethroughStyle {
+        color: Some(fg),
+        thickness: Pixels::from(1.0),
+    });
+
+    let weight = if flags.bold {
+        FontWeight::BOLD
+    } else {
+        text_style.font_weight
+    };
+
+    let style = if flags.italic {
+        FontStyle::Italic
+    } else {
+        FontStyle::Normal
+    };
+
+    let mut result = TextRun {
+        len: character.len_utf8(),
+        color: fg,
+        background_color: None,
+        font: Font {
+            weight,
+            style,
+            ..text_style.font()
+        },
+        underline,
+        strikethrough,
+    };
+
+    if let Some((style, range)) = hyperlink
+        && range.contains(point)
+    {
+        if let Some(underline) = style.underline {
+            result.underline = Some(underline);
+        }
+
+        if let Some(color) = style.color {
+            result.color = color;
+        }
+    }
+
+    result
+}
+
+/// Fits a terminal grid inside `available`: whole rows only, at least two
+/// columns wide, origin snapped down to the device pixel grid.
+fn fit_grid_bounds(
+    origin: GpuiPoint<Pixels>,
+    available: gpui::Size<Pixels>,
+    cell_width: Pixels,
+    line_height: f32,
+    gutter: Pixels,
+    scale_factor: f32,
+) -> TerminalBounds {
+    let mut size = available;
+    size.width -= gutter;
+    let available_height = size.height;
+
+    if size.width < cell_width * 2.0 {
+        size.width = cell_width * 2.0;
+    }
+
+    let mut origin = origin;
+    origin.x += gutter;
+
+    let line_height_px = px(line_height);
+    let line_height_device_px = (f32::from(line_height_px) * scale_factor).round().max(1.0) as i32;
+    let available_height_device_px = (f32::from(available_height) * scale_factor)
+        .floor()
+        .max(0.0) as i32;
+    let rows = ((available_height_device_px / line_height_device_px) as usize).max(1);
+    size.height = px((rows as i32 * line_height_device_px) as f32 / scale_factor.max(1.0));
+
+    let snap =
+        |value: Pixels| Pixels::from((f32::from(value) * scale_factor).floor() / scale_factor);
+    origin.x = snap(origin.x);
+    origin.y = snap(origin.y);
+
+    TerminalBounds::new(line_height_px, cell_width, Bounds { origin, size })
 }
 
 /// Converts a 2, 8, or 24 bit color ANSI color to the GPUI equivalent.
@@ -2762,5 +2814,248 @@ mod tests {
     #[test]
     fn test_default_cell_is_blank() {
         assert!(is_blank(&Cell::default()));
+    }
+
+    fn grid(
+        origin: (f32, f32),
+        width: f32,
+        height: f32,
+        cell_width: f32,
+        line_height: f32,
+        gutter: f32,
+        scale_factor: f32,
+    ) -> TerminalBounds {
+        fit_grid_bounds(
+            GpuiPoint::new(px(origin.0), px(origin.1)),
+            gpui::size(px(width), px(height)),
+            px(cell_width),
+            line_height,
+            px(gutter),
+            scale_factor,
+        )
+    }
+
+    #[test]
+    fn test_fit_grid_bounds_keeps_whole_rows_and_leaves_the_leftover_at_the_bottom() {
+        let bounds = grid((0., 0.), 800., 110., 8., 20., 0., 1.);
+
+        assert_eq!(bounds.num_lines(), 5);
+        assert_eq!(f32::from(bounds.height()), 100.);
+        assert_eq!(bounds.num_columns(), 100);
+        assert_eq!(f32::from(bounds.bounds.origin.y), 0.);
+    }
+
+    #[test]
+    fn test_fit_grid_bounds_keeps_at_least_two_columns() {
+        let bounds = grid((0., 0.), 5., 200., 8., 20., 0., 1.);
+
+        assert_eq!(bounds.num_columns(), 2);
+        assert_eq!(f32::from(bounds.bounds.size.width), 16.);
+    }
+
+    #[test]
+    fn test_fit_grid_bounds_keeps_at_least_one_row() {
+        let bounds = grid((0., 0.), 800., 3., 8., 20., 0., 1.);
+
+        assert_eq!(bounds.num_lines(), 1);
+        assert_eq!(f32::from(bounds.height()), 20.);
+    }
+
+    #[test]
+    fn test_fit_grid_bounds_snaps_the_origin_to_device_pixels() {
+        let bounds = grid((10.7, 3.2), 800., 200., 8., 20., 0., 2.);
+
+        assert_eq!(f32::from(bounds.bounds.origin.x), 10.5);
+        assert_eq!(f32::from(bounds.bounds.origin.y), 3.);
+    }
+
+    #[test]
+    fn test_fit_grid_bounds_takes_the_gutter_off_the_width_and_the_origin() {
+        let bounds = grid((4., 4.), 100., 200., 8., 20., 10., 1.);
+
+        assert_eq!(f32::from(bounds.bounds.origin.x), 14.);
+        assert_eq!(f32::from(bounds.bounds.size.width), 90.);
+        assert_eq!(bounds.num_columns(), 11);
+    }
+
+    #[test]
+    fn test_fit_grid_bounds_snaps_the_line_height_to_device_pixels() {
+        let bounds = grid((0., 0.), 800., 200., 8., 20.4, 0., 2.);
+
+        assert_eq!(bounds.num_lines(), 9);
+        assert_eq!(f32::from(bounds.height()), 184.5);
+    }
+
+    fn style_run(flags: CellFlags) -> TextRun {
+        let mut cache = HashMap::default();
+        cell_text_run(
+            'a',
+            Point::new(0, 0),
+            flags,
+            false,
+            Hsla::red(),
+            Hsla::black(),
+            &TextStyle::default(),
+            None,
+            0.0,
+            &mut cache,
+        )
+    }
+
+    #[test]
+    fn test_cell_text_run_defaults_to_the_plain_style() {
+        let run = style_run(CellFlags::default());
+
+        assert_eq!(run.color, Hsla::red());
+        assert_eq!(run.len, 1);
+        assert_eq!(run.font.weight, TextStyle::default().font_weight);
+        assert_eq!(run.font.style, FontStyle::Normal);
+        assert!(run.underline.is_none());
+        assert!(run.strikethrough.is_none());
+    }
+
+    #[test]
+    fn test_cell_text_run_applies_bold_and_italic() {
+        let run = style_run(CellFlags {
+            bold: true,
+            italic: true,
+            ..Default::default()
+        });
+
+        assert_eq!(run.font.weight, FontWeight::BOLD);
+        assert_eq!(run.font.style, FontStyle::Italic);
+    }
+
+    #[test]
+    fn test_cell_text_run_underlines_and_strikes() {
+        let run = style_run(CellFlags {
+            underline: true,
+            ..Default::default()
+        });
+        let underline = run.underline.expect("underline flag should produce one");
+        assert_eq!(underline.color, Some(Hsla::red()));
+        assert!(!underline.wavy);
+
+        let run = style_run(CellFlags {
+            underline: true,
+            undercurl: true,
+            ..Default::default()
+        });
+        assert!(run.underline.expect("undercurl should underline").wavy);
+
+        let run = style_run(CellFlags {
+            strikeout: true,
+            ..Default::default()
+        });
+        assert_eq!(
+            run.strikethrough.expect("strikeout flag").color,
+            Some(Hsla::red())
+        );
+        assert!(run.underline.is_none());
+    }
+
+    #[test]
+    fn test_cell_text_run_underlines_a_hyperlink_without_the_underline_flag() {
+        let run = style_run(CellFlags {
+            hyperlink: true,
+            ..Default::default()
+        });
+
+        assert!(run.underline.is_some());
+    }
+
+    #[test]
+    fn test_cell_text_run_dims_the_foreground() {
+        let run = style_run(CellFlags {
+            dim: true,
+            ..Default::default()
+        });
+
+        assert!((run.color.a - 0.7).abs() < 1e-6);
+        assert_eq!(run.underline.and_then(|underline| underline.color), None);
+    }
+
+    #[test]
+    fn test_cell_text_run_hyperlink_style_applies_only_inside_its_range() {
+        let range = Range::new(Point::new(0, 0), Point::new(0, 3));
+        let style = HighlightStyle {
+            color: Some(Hsla::blue()),
+            underline: Some(UnderlineStyle {
+                color: Some(Hsla::blue()),
+                thickness: Pixels::from(2.0),
+                wavy: true,
+            }),
+            ..Default::default()
+        };
+        let mut cache = HashMap::default();
+
+        let inside = cell_text_run(
+            'a',
+            Point::new(0, 1),
+            CellFlags::default(),
+            false,
+            Hsla::red(),
+            Hsla::black(),
+            &TextStyle::default(),
+            Some((style, &range)),
+            0.0,
+            &mut cache,
+        );
+        assert_eq!(inside.color, Hsla::blue());
+        assert!(inside.underline.expect("link underline").wavy);
+
+        let outside = cell_text_run(
+            'a',
+            Point::new(1, 0),
+            CellFlags::default(),
+            false,
+            Hsla::red(),
+            Hsla::black(),
+            &TextStyle::default(),
+            Some((style, &range)),
+            0.0,
+            &mut cache,
+        );
+        assert_eq!(outside.color, Hsla::red());
+        assert!(outside.underline.is_none());
+    }
+
+    #[test]
+    fn test_cell_text_run_skips_contrast_adjustment_when_asked() {
+        let white = Hsla {
+            h: 0.0,
+            s: 0.0,
+            l: 0.98,
+            a: 1.0,
+        };
+        let mut cache = HashMap::default();
+
+        let adjusted = cell_text_run(
+            'a',
+            Point::new(0, 0),
+            CellFlags::default(),
+            false,
+            white,
+            white,
+            &TextStyle::default(),
+            None,
+            15.0,
+            &mut cache,
+        );
+        assert!(adjusted.color.l < white.l);
+
+        let kept = cell_text_run(
+            'a',
+            Point::new(0, 0),
+            CellFlags::default(),
+            true,
+            white,
+            white,
+            &TextStyle::default(),
+            None,
+            15.0,
+            &mut cache,
+        );
+        assert_eq!(kept.color, white);
     }
 }
