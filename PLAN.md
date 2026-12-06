@@ -1,7 +1,7 @@
 # TARS Terminal: plan
 
 A terminal emulator built from Zed's shell, with all editor capability removed.
-Status: M1, M2, M3, M5 done. M4 and M6 built with checks listed below. M7 next.
+Status: M1, M2, M3, M5 done. M4, M6 and M7 built with checks listed below. M8 next.
 
 ## Goal
 
@@ -34,13 +34,13 @@ editor features.
 
 ## Keep, drop, write
 
-### Keep unmodified (59 crates)
+### Keep unmodified (62 workspace members, 50 in the build of `tars`)
 
-- Rendering and platform: `gpui`, `gpui_macros`, `gpui_util`, `gpui_shared_string`, `gpui_platform`, `gpui_macos`, `gpui_apple`, `gpui_linux`, `gpui_windows`, `gpui_wgpu`, `gpui_web`, `gpui_ios`, `collections`, `refineable`, `derive_refineable`, `scheduler`, `sum_tree`, `http_client`, `bench_metrics`, `perf`, `zlog`, `ztracing`, `ztracing_macro`, `util`, `util_macros`, `path`, `paths`, `clock`, `fs`, `release_channel`, `task`, `net`, `proto`, `migrator`, `file_content`, `askpass`.
+- Rendering and platform: `gpui`, `gpui_macros`, `gpui_util`, `gpui_shared_string`, `gpui_platform`, `gpui_macos`, `gpui_apple`, `gpui_linux`, `gpui_windows`, `gpui_wgpu`, `gpui_web`, `gpui_ios`, `collections`, `refineable`, `derive_refineable`, `scheduler`, `sum_tree`, `http_client`, `http_client_tls`, `reqwest_client`, `bench_metrics`, `perf`, `zlog`, `ztracing`, `ztracing_macro`, `util`, `util_macros`, `path`, `paths`, `clock`, `fs`, `release_channel`, `task`, `net`, `proto`, `migrator`, `file_content`, `askpass`.
 - Widgets and look: `ui`, `ui_macros`, `component`, `icons`, `menu`, `theme`, `theme_settings`, `syntax_theme`, `zed_actions`, `assets`.
 - Settings: `settings`, `settings_content`, `settings_json`, `settings_macros`.
 - Terminal engine: `terminal`.
-- Drag-along baggage, unused but linked by `settings`, removed in M7: `git`, `rope`, `text`, `language_model_core`, `cloud_llm_client`, `telemetry`, `telemetry_events`, `zeta_prompt`.
+- Drag-along baggage, unused but linked: `git`, `rope`, `text`, `telemetry`, `telemetry_events` (through `fs` under `settings`), `language_model_core`, `cloud_llm_client`, `zeta_prompt` (through `settings_content`). Not removed in M7, see decision 5.
 
 `gpui_ios`, `gpui_web`, `gpui_windows`, `gpui_linux` stay as workspace members
 because `gpui_platform` depends on them behind `cfg`. They do not build on
@@ -161,14 +161,16 @@ keyboard first, drag later.
 3. Rewrite `terminal_view`, keep `terminal`. The engine is clean. The view is
    welded to editor, project and workspace. Copying rendering math is cheaper
    than carrying 103 crates.
-4. Workspace flip done at M1, not M7. Root `Cargo.toml` carries Zed's
-   `[workspace.dependencies]`, `[patch]`, `[profile]` and lints, with all 264
-   zed members plus `apps/tars`. M7 is now only the prune: drop the 190 unused
-   members, delete their dirs, rebrand.
-5. Trim `settings` after the flip. `settings` drags git, net, telemetry, cloud
-   LLM, rope, text and proto. Removing them means feature-gating inside a
-   vendored crate. Decide with The Principal at M7; the product works either
-   way, this is build time and binary size only.
+4. Workspace flip done at M1, prune done at M7. Root `Cargo.toml` carries the
+   61 workspace dependencies the kept crates use, Zed's `[patch]`, `[profile]`
+   and lints, with 62 members. The vendored tree is a sparse checkout of the
+   same list, so dropped crates are not on disk.
+5. Trim `settings`: not done, decision open. Trimming `settings` alone removes
+   nothing; the lever is `fs`, which drags git, net, telemetry, rope, text and
+   proto, and `settings_content`, which drags the cloud LLM crates. Removing
+   them means patching two vendored crates. Nothing starts telemetry at runtime
+   (`telemetry::init` has no caller in the tree), so the cost is build time and
+   binary size only.
 6. macOS only. Linux and Windows crates stay in the tree but are not built,
    tested or considered. No `cfg` work for them.
 7. Config and data directories come from one constant: `APP_NAME` in
@@ -397,13 +399,35 @@ mouse reporting app need the `open_links_in_mouse_mode` setting.
 Dropped: vi mode (not cheap). Still missing from the original M6 list: a
 proper multi-window session.
 
+## M7 status: prune and rebrand, built, gate met
+
+| Check | Result |
+| --- | --- |
+| Workspace | 265 members down to 62. `cargo tree -p tars -e normal` is identical before and after: 1473 lines, 50 vendored crates, none of `editor`, `project`, `workspace`, `languages`, `lsp`, `client` |
+| Lock file | 1814 packages down to 1018. No version of a crate in the `tars` build changed |
+| Vendored tree | 255 crate directories down to 61, 400k lines of Rust, 58 MB on disk. `crates/zed` stays because `release_channel` includes `crates/zed/RELEASE_CHANNEL` at compile time |
+| Rebrand | `APP_NAME = "tars-terminal"`, the one source patch, re-applied by `scripts/bootstrap.sh`. Bundle id was already `dev.tars.Terminal` |
+| GPL headers | all 13 files under `apps/tars/src` start with the SPDX line |
+| Unit tests | `cargo test -p tars`: 37 pass. The ported test module never compiled here: 8 unusable tests dropped, 16 plain tests added for block characters, search matching and pane geometry |
+| Fresh clone gate | `git clone`, `scripts/bootstrap.sh`, `cargo build -p tars` in `/tmp`: exit 0, no warnings |
+| On screen | release build from the pruned tree: window, tab, colored text, cursor (`vision` on the screenshot) |
+| Binary | 25.5 MB release, unchanged by the prune |
+
+Found by the fresh clone gate: `bootstrap.sh` ran `git fetch --depth 1 origin
+<commit>` and that fails on a clone that already holds the history. It also
+reverted the `APP_NAME` patch on every rerun. Both fixed in `bootstrap.sh`.
+
+Not measured: clean build time before and after the prune. The fresh build ran
+in 1m 24s with a warm compile cache.
+
 ## Still open
 
-1. `cargo test -p tars` does not compile: 16 errors, all in the test module
-   ported into `terminal/element.rs` (needs `gpui` test-support and Zed test
-   helpers tied to `workspace`). Fix or delete that module before M7.
-2. Divider drag is written but not verified with a real pointer.
-3. Memory budget against 4 full scrollbacks, see the performance table.
+1. Divider drag is written but not verified with a real pointer.
+2. Memory budget against 4 full scrollbacks, see the performance table.
+3. Settings trim: patch `fs` and `settings_content` or leave them. Open decision.
+4. App icon: no `.icns` exists. Belongs to M8 with packaging.
+5. Not unit tested because they need a gpui window: `layout_grid`, paint,
+   `cell_style`, `Pane::split` and `resize`, `search_highlights`.
 
 ## Decided by The Principal, second round
 

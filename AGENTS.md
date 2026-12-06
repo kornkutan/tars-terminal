@@ -29,12 +29,15 @@ Every new file carries the GPL header. Do not relicense anything.
 
 ## Current state (as of 2026-12-06)
 
-- `vendor/zed` is a shallow, sparse clone of zed-industries/zed at `ed8dc1b`.
-  It is the upstream reference. 255 crates, 1.86M lines of Rust.
-- The terminal-only base is 59 crates, 358k lines: `closure(terminal) + closure(ui) + menu + theme + assets`.
-  That is the floor. Everything else in `vendor/zed/crates` is editor product
-  code that we drop.
-- `apps/tars` exists: window, live shell, scrollbar, tabs. Milestone status and
+- `vendor/zed` is a sparse clone of zed-industries/zed at `ed8dc1b`, cut down
+  to what the build needs: 61 crate directories, 400k lines of Rust, 58 MB on
+  disk. `scripts/bootstrap.sh` holds the list and rebuilds the tree.
+- The cargo workspace has 62 members: `apps/tars` plus 61 vendored crates. The
+  build closure of `tars` is 50 of them; the rest are there for other targets,
+  dev builds or the lock file. `editor`, `project`, `workspace`, `languages`,
+  `lsp` and `client` are not in the tree any more.
+- `apps/tars` is 6.7k lines: window, live shell, scrollbar, tabs, splits,
+  settings, session restore, links, search. 37 unit tests. Milestone status and
   the measured performance numbers are in `PLAN.md`.
 - `.context/PRIME.md` carries the hand-off notes between sessions.
 
@@ -42,8 +45,8 @@ Every new file carries the GPL header. Do not relicense anything.
 
 1. Do not edit files inside `vendor/zed`. Every exception goes in `PATCHES.md`
    as one line: crate, file, what changed, why. Right now there is exactly one
-   allowed patch: adding the app crate to the zed workspace members list, or
-   dropping the patch once the root workspace flip (M7) happens.
+   source patch, `APP_NAME` in `crates/paths/src/paths.rs`, and it is re-applied
+   by `scripts/bootstrap.sh` after every checkout.
 2. Do not add a dependency that pulls `editor`, `project`, `workspace`,
    `languages`, `lsp` or `client`. That is the whole point of this fork. Check
    before you type:
@@ -234,8 +237,13 @@ Dropped, and staying dropped: `editor`, `multi_buffer`, `buffer_diff`,
 `project`, `worktree`, `search`, `file_finder`, `project_panel`, `outline*`,
 `git*`, `dap`, `debugger*`, `collab*`, `client`, `rpc`, `remote*`, `agent*`,
 `copilot*`, `repl`, `vim`, `tasks_ui`, `extensions*`, `theme_extension`,
-`auto_update*`, `telemetry` (M7), `sqlez` (M7), `snippet*`, `markdown*`,
-`docs_preprocessor`, `node_runtime`.
+`auto_update*`, `sqlez`, `snippet*`, `markdown*`, `docs_preprocessor`,
+`node_runtime`.
+
+Still linked, not used: `git`, `rope`, `text`, `telemetry`, `telemetry_events`,
+`proto`, `net`, `cloud_llm_client`, `language_model_core` come in through `fs`
+and `settings_content` under `settings`. Nothing starts telemetry at runtime.
+Cutting them means patching `fs`; the decision is open in `PLAN.md`.
 
 Not because they are bad. Because they are editor product and we are not an
 editor. `PLAN.md` has the full keep list.
