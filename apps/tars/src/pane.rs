@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui::{
     Along, AnyElement, App, Axis, Bounds, ClickEvent, Context, DragMoveEvent, Entity, FocusHandle,
     Focusable, Hsla, KeyBinding, Keystroke, MouseButton, MouseDownEvent, Pixels, Render,
-    Subscription, Window, actions, div, prelude::*, px,
+    Subscription, Task, Window, actions, div, prelude::*, px,
 };
 use theme::ActiveTheme;
+use util::paths::home_dir;
 
+use crate::session::{self, Session};
 use crate::terminal::TerminalView;
 
 actions!(
@@ -36,6 +38,14 @@ const DIVIDER_SIZE: f32 = 6.;
 const MIN_PANE_WIDTH: f32 = 140.;
 const MIN_PANE_HEIGHT: f32 = 100.;
 const MAX_SPLIT_DEPTH: u8 = 32;
+const SESSION_SAVE_DELAY: Duration = Duration::from_secs(2);
+
+/// Where the first shell of a window starts.
+pub enum Startup {
+    Home,
+    Directory(PathBuf),
+    RestoreSession,
+}
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
@@ -193,23 +203,100 @@ pub struct Pane {
     /// Body bounds of every leaf, recorded by the last paint.
     leaf_bounds: Vec<(NodePath, Bounds<Pixels>)>,
     window_title: String,
+    /// Dropping the pending task cancels its save debounce.
+    _save_task: Option<Task<()>>,
 }
 
 impl Pane {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>, startup: Startup) -> Self {
         let mut this = Self {
             root: PaneNode::empty(),
             focused: NodePath::root(),
             leaf_bounds: Vec::new(),
             window_title: String::new(),
+            _save_task: None,
         };
         let command = std::env::var("TARS_COMMAND").ok();
-        this.push_tab(None, command, window, cx);
+        this.open_start(startup, command, window, cx);
         this.spawn_debug_tabs(window, cx);
         this.spawn_debug_splits(window, cx);
         this.spawn_debug_focus(window, cx);
         this.spawn_debug_keys(window, cx);
         this
+    }
+
+    fn open_start(
+        &mut self,
+        startup: Startup,
+        command: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match startup {
+            Startup::Directory(directory) => self.push_tab(Some(directory), command, window, cx),
+            Startup::Home => self.push_tab(None, command, window, cx),
+            Startup::RestoreSession => {
+                if !self.restore_session(command, window, cx) {
+                    self.push_tab(None, None, window, cx);
+                }
+            }
+        }
+    }
+
+    fn restore_session(
+        &mut self,
+        command: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let session = session::load().filter(|session| session.tab_count() > 0);
+        let Some(session) = session else {
+            debug_session("nothing to restore");
+            return false;
+        };
+        self.restore(session, command, window, cx);
+        true
+    }
+
+    pub fn restore(
+        &mut self,
+        saved: Session,
+        command: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut command = command;
+        self.root = build_node(&saved.root, &mut command, window, cx);
+        self.focused = node_path(&saved.focused);
+        self.focus_active_tab(window, cx);
+        if std::env::var("TARS_DEBUG").is_ok() {
+            let (panes, tabs) = count_panes(&self.root);
+            eprintln!(
+                "[debug] session restored {panes} panes {tabs} tabs from {}",
+                session::path().display()
+            );
+        }
+    }
+
+    pub fn snapshot(&self, cx: &App) -> Session {
+        Session {
+            root: snapshot_node(&self.root, cx),
+            focused: (0..self.focused.depth)
+                .map(|depth| self.focused.side_at(depth) == Side::B)
+                .collect(),
+        }
+    }
+
+    pub fn save_session(&self, cx: &App) {
+        session::save(&self.snapshot(cx));
+    }
+
+    fn schedule_session_save(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self._save_task = Some(cx.spawn_in(window, async move |pane, cx| {
+            cx.background_executor().timer(SESSION_SAVE_DELAY).await;
+            pane.update_in(cx, |pane, _window, cx| pane.save_session(cx))
+                .ok();
+        }));
     }
 
     fn node_at(&self, path: NodePath) -> Option<&PaneNode> {
@@ -366,6 +453,7 @@ impl Pane {
         };
         self.focused = path;
         window.focus(&handle, cx);
+        self.schedule_session_save(window, cx);
         cx.notify();
     }
 
@@ -427,11 +515,13 @@ impl Pane {
             None => {
                 self.drop_leaf(path);
                 if !self.has_tabs() {
+                    self.save_session(cx);
                     crate::stats::report();
                     cx.quit();
                     return;
                 }
                 self.focus_active_tab(window, cx);
+                self.schedule_session_save(window, cx);
             }
         }
     }
@@ -491,6 +581,7 @@ impl Pane {
 
         self.focused = path.child(Side::B);
         self.focus_active_tab(window, cx);
+        self.schedule_session_save(window, cx);
     }
 
     fn move_focus(&mut self, direction: Direction, window: &mut Window, cx: &mut Context<Self>) {
@@ -503,6 +594,7 @@ impl Pane {
         }
         self.focused = next;
         self.focus_active_tab(window, cx);
+        self.schedule_session_save(window, cx);
     }
 
     /// Nearest leaf in `direction`, judged on the painted bounds: smallest gap
@@ -711,6 +803,115 @@ fn node_has_tabs(node: &PaneNode) -> bool {
         PaneNode::Leaf(leaf) => !leaf.tabs.is_empty(),
         PaneNode::Split(split) => node_has_tabs(&split.a) || node_has_tabs(&split.b),
     }
+}
+
+fn count_panes(node: &PaneNode) -> (usize, usize) {
+    match node {
+        PaneNode::Leaf(leaf) => (1, leaf.tabs.len()),
+        PaneNode::Split(split) => {
+            let (a_panes, a_tabs) = count_panes(&split.a);
+            let (b_panes, b_tabs) = count_panes(&split.b);
+            (a_panes + b_panes, a_tabs + b_tabs)
+        }
+    }
+}
+
+fn debug_session(message: &str) {
+    if std::env::var("TARS_DEBUG").is_ok() {
+        eprintln!("[debug] session: {message}");
+    }
+}
+
+fn existing_directory(path: &Path) -> PathBuf {
+    if path.is_dir() {
+        path.to_path_buf()
+    } else {
+        home_dir().to_path_buf()
+    }
+}
+
+fn node_path(steps: &[bool]) -> NodePath {
+    let mut path = NodePath::root();
+    for step in steps {
+        path = path.child(if *step { Side::B } else { Side::A });
+    }
+    path
+}
+
+fn build_node(
+    node: &session::Node,
+    command: &mut Option<String>,
+    window: &mut Window,
+    cx: &mut Context<Pane>,
+) -> PaneNode {
+    match node {
+        session::Node::Leaf { tabs, active } => {
+            let mut spawned = Vec::with_capacity(tabs.len());
+            for directory in tabs {
+                let directory = existing_directory(directory);
+                let view =
+                    crate::terminal::open_terminal(Some(directory), command.take(), window, cx);
+                let subscription = cx.observe(&view, |_, _, cx| cx.notify());
+                spawned.push(Tab {
+                    view,
+                    _subscription: subscription,
+                });
+            }
+            if spawned.is_empty() {
+                let view = crate::terminal::open_terminal(None, command.take(), window, cx);
+                let subscription = cx.observe(&view, |_, _, cx| cx.notify());
+                spawned.push(Tab {
+                    view,
+                    _subscription: subscription,
+                });
+            }
+            PaneNode::Leaf(Leaf {
+                active: (*active).min(spawned.len() - 1),
+                tabs: spawned,
+            })
+        }
+        session::Node::Split {
+            axis,
+            a,
+            b,
+            fraction,
+        } => PaneNode::Split(Split {
+            axis: match axis {
+                session::SplitAxis::Horizontal => Axis::Horizontal,
+                session::SplitAxis::Vertical => Axis::Vertical,
+            },
+            a: Box::new(build_node(a, command, window, cx)),
+            b: Box::new(build_node(b, command, window, cx)),
+            fraction: fraction.clamp(0.05, 0.95),
+        }),
+    }
+}
+
+fn snapshot_node(node: &PaneNode, cx: &App) -> session::Node {
+    match node {
+        PaneNode::Leaf(leaf) => session::Node::Leaf {
+            tabs: leaf.tabs.iter().map(|tab| tab_directory(tab, cx)).collect(),
+            active: leaf.active,
+        },
+        PaneNode::Split(split) => session::Node::Split {
+            axis: match split.axis {
+                Axis::Horizontal => session::SplitAxis::Horizontal,
+                Axis::Vertical => session::SplitAxis::Vertical,
+            },
+            a: Box::new(snapshot_node(&split.a, cx)),
+            b: Box::new(snapshot_node(&split.b, cx)),
+            fraction: split.fraction,
+        },
+    }
+}
+
+fn tab_directory(tab: &Tab, cx: &App) -> PathBuf {
+    tab.view
+        .read(cx)
+        .terminal
+        .as_ref()
+        .and_then(|terminal| terminal.read(cx).working_directory())
+        .unwrap_or_else(|| home_dir().to_path_buf())
 }
 
 fn leaf_in_direction(

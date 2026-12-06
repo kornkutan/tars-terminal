@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use anyhow::Result;
 use gpui::{
     App, AppContext, Bounds, KeyBinding, Pixels, Point, TitlebarOptions, WindowBounds,
@@ -8,6 +10,7 @@ use gpui_platform::application;
 mod app;
 mod config;
 mod pane;
+mod session;
 mod stats;
 mod terminal;
 
@@ -17,6 +20,17 @@ static CHECK_FONTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 
 fn main() -> Result<()> {
     let args = Args::parse();
+    let startup = match args.working_directory {
+        Some(path) if path.is_dir() => pane::Startup::Directory(path),
+        Some(path) => {
+            eprintln!(
+                "{} is not a directory, starting in the home directory",
+                path.display()
+            );
+            pane::Startup::Home
+        }
+        None => pane::Startup::RestoreSession,
+    };
     stats::init(args.stats);
     CHECK_FONTS.store(args.check_fonts, std::sync::atomic::Ordering::Relaxed);
 
@@ -40,10 +54,15 @@ fn main() -> Result<()> {
                 cx.quit();
             });
             cx.on_action(|_: &NewWindow, cx: &mut App| {
-                if let Err(error) = open_window(cx) {
+                if let Err(error) = open_window(cx, pane::Startup::Home) {
                     eprintln!("failed to open window: {error:#}");
                 }
             });
+            cx.on_app_quit(|cx: &mut App| {
+                app::save_session(cx);
+                async {}
+            })
+            .detach();
             if let Some(seconds) = std::env::var("TARS_QUIT")
                 .ok()
                 .and_then(|value| value.parse::<u64>().ok())
@@ -66,7 +85,7 @@ fn main() -> Result<()> {
             }
             cx.bind_keys(user_bindings);
 
-            if let Err(error) = open_window(cx) {
+            if let Err(error) = open_window(cx, startup) {
                 eprintln!("failed to open window: {error:#}");
                 cx.quit();
             }
@@ -86,6 +105,7 @@ fn bind_builtin_keys(cx: &mut App) {
     ]);
     terminal::bind_keys(cx);
     pane::bind_keys(cx);
+    terminal::bind_search_keys(cx);
 }
 
 fn window_origin() -> Option<Point<Pixels>> {
@@ -123,7 +143,7 @@ fn load_embedded_fonts(cx: &App) {
     }
 }
 
-fn open_window(cx: &mut App) -> Result<()> {
+fn open_window(cx: &mut App, startup: pane::Startup) -> Result<()> {
     if std::env::var("TARS_DEBUG").is_ok() {
         for (index, item) in cx.displays().iter().enumerate() {
             eprintln!(
@@ -147,7 +167,7 @@ fn open_window(cx: &mut App) -> Result<()> {
             }),
             ..Default::default()
         },
-        |window, cx| cx.new(|cx| app::AppView::new(window, cx)),
+        |window, cx| cx.new(|cx| app::AppView::new(window, cx, startup)),
     )?;
     handle.update(cx, |_, window, _| window.activate_window())?;
     Ok(())
@@ -156,23 +176,34 @@ fn open_window(cx: &mut App) -> Result<()> {
 struct Args {
     stats: bool,
     check_fonts: bool,
+    working_directory: Option<PathBuf>,
 }
 
 impl Args {
     fn parse() -> Self {
         let mut stats = false;
         let mut check_fonts = false;
-        for arg in std::env::args().skip(1) {
+        let mut working_directory = None;
+        let mut args = std::env::args().skip(1);
+        while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--stats" => stats = true,
                 "--check-fonts" => check_fonts = true,
+                "--working-directory" | "-d" => match args.next() {
+                    Some(path) => working_directory = Some(PathBuf::from(path)),
+                    None => eprintln!("{arg} needs a directory path"),
+                },
                 "--help" | "-h" => {
-                    println!("tars [--stats] [--check-fonts]");
+                    println!("tars [--stats] [--check-fonts] [--working-directory <path>]");
                     std::process::exit(0);
                 }
                 other => eprintln!("ignoring unknown argument: {other}"),
             }
         }
-        Args { stats, check_fonts }
+        Args {
+            stats,
+            check_fonts,
+            working_directory,
+        }
     }
 }

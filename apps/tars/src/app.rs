@@ -1,7 +1,7 @@
 use gpui::{App, Context, Entity, FocusHandle, Focusable, Render, Window, div, prelude::*};
 use theme::ActiveTheme;
 
-use crate::pane::Pane;
+use crate::pane::{Pane, Startup};
 
 pub struct AppView {
     focus_handle: FocusHandle,
@@ -9,10 +9,26 @@ pub struct AppView {
 }
 
 impl AppView {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>, startup: Startup) -> Self {
         let focus_handle = cx.focus_handle();
-        let pane = cx.new(|cx| Pane::new(window, cx));
+        let pane = cx.new(|cx| Pane::new(window, cx, startup));
         Self { focus_handle, pane }
+    }
+
+    pub fn save_session(&self, cx: &App) {
+        self.pane.read(cx).save_session(cx);
+    }
+}
+
+/// Writes the session file for every open window before the app goes away.
+pub fn save_session(cx: &mut App) {
+    for handle in cx.windows() {
+        let Some(handle) = handle.downcast::<AppView>() else {
+            continue;
+        };
+        handle
+            .update(cx, |view, _window, cx| view.save_session(cx))
+            .ok();
     }
 }
 

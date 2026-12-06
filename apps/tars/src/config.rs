@@ -10,7 +10,9 @@ use theme_settings::ThemeSettings;
 use util::paths::home_dir;
 
 const CONFIG_DIR_ENV: &str = "TARS_CONFIG_DIR";
+const STATE_DIR_ENV: &str = "TARS_STATE_DIR";
 const CONFIG_DIR_NAME: &str = "tars-terminal";
+const STATE_DIR_NAME: &str = "tars-terminal";
 const SETTINGS_FILE_NAME: &str = "settings.json";
 const KEYMAP_FILE_NAME: &str = "keymap.json";
 
@@ -28,6 +30,13 @@ const DEFAULT_KEYMAP: &str = "[
   }
 ]
 ";
+
+pub fn state_dir() -> PathBuf {
+    match std::env::var_os(STATE_DIR_ENV) {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+        _ => home_dir().join(".local").join("state").join(STATE_DIR_NAME),
+    }
+}
 
 pub fn config_dir() -> PathBuf {
     match std::env::var_os(CONFIG_DIR_ENV) {
