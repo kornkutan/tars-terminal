@@ -6,6 +6,7 @@ use gpui::{
 use gpui_platform::application;
 
 mod app;
+mod config;
 mod pane;
 mod stats;
 mod terminal;
@@ -24,7 +25,9 @@ fn main() -> Result<()> {
         .with_quit_mode(gpui::QuitMode::Explicit)
         .run(move |cx: &mut App| {
             stats::mark("platform-up");
+            config::write_defaults_if_missing();
             settings::init(cx);
+            config::load_settings(cx);
             stats::mark("settings");
             theme_settings::init(theme::LoadThemes::All(Box::new(assets::Assets)), cx);
             stats::mark("themes");
@@ -55,12 +58,13 @@ fn main() -> Result<()> {
                 .detach();
             }
 
-            cx.bind_keys([
-                KeyBinding::new("cmd-q", Quit, None),
-                KeyBinding::new("cmd-n", NewWindow, None),
-            ]);
-            terminal::bind_keys(cx);
-            pane::bind_keys(cx);
+            cx.clear_key_bindings();
+            bind_builtin_keys(cx);
+            let user_bindings = config::load_keymap(cx);
+            if std::env::var("TARS_DEBUG").is_ok() {
+                config::debug_state(cx, user_bindings.len());
+            }
+            cx.bind_keys(user_bindings);
 
             if let Err(error) = open_window(cx) {
                 eprintln!("failed to open window: {error:#}");
@@ -73,6 +77,15 @@ fn main() -> Result<()> {
         });
 
     Ok(())
+}
+
+fn bind_builtin_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("cmd-n", NewWindow, None),
+    ]);
+    terminal::bind_keys(cx);
+    pane::bind_keys(cx);
 }
 
 fn window_origin() -> Option<Point<Pixels>> {

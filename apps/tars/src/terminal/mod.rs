@@ -35,6 +35,8 @@ use terminal::{Terminal, TerminalBuilder, TerminalMode as EngineMode};
 use util::paths::{PathStyle, home_dir};
 use util::shell::Shell;
 
+const MAX_SCROLLBACK_LINES: usize = 50_000;
+
 /// Spawns a login shell in the given directory, or the home directory when the
 /// caller has no preference.
 pub fn spawn_terminal(
@@ -44,6 +46,9 @@ pub fn spawn_terminal(
     cx: &mut App,
 ) -> Task<Result<Entity<Terminal>>> {
     let settings = terminal::terminal_settings::TerminalSettings::get_global(cx).clone();
+    let max_scroll_history_lines = settings
+        .max_scroll_history_lines
+        .map(|lines| lines.min(MAX_SCROLLBACK_LINES));
     let working_directory = Some(working_directory.unwrap_or_else(|| home_dir().to_path_buf()));
     let mut env: collections::HashMap<String, String> = std::env::vars().collect();
     env.extend(settings.env.clone());
@@ -65,7 +70,7 @@ pub fn spawn_terminal(
                 env,
                 settings.cursor_shape,
                 settings.alternate_scroll,
-                settings.max_scroll_history_lines,
+                max_scroll_history_lines,
                 settings.path_hyperlink_regexes.clone(),
                 Duration::from_millis(settings.path_hyperlink_timeout_ms),
                 false,

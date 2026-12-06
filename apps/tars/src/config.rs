@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use std::path::PathBuf;
+
+use gpui::{App, BorrowAppContext as _, KeyBinding};
+use settings::{KeymapFile, KeymapFileLoadResult, MigrationStatus, Settings, SettingsStore};
+use terminal::terminal_settings::TerminalSettings;
+use theme::ActiveTheme;
+use theme_settings::ThemeSettings;
+use util::paths::home_dir;
+
+const CONFIG_DIR_ENV: &str = "TARS_CONFIG_DIR";
+const CONFIG_DIR_NAME: &str = "tars-terminal";
+const SETTINGS_FILE_NAME: &str = "settings.json";
+const KEYMAP_FILE_NAME: &str = "keymap.json";
+
+const DEFAULT_SETTINGS: &str = "{
+  \"terminal\": {
+    \"font_size\": 15
+  }
+}
+";
+
+const DEFAULT_KEYMAP: &str = "[
+  {
+    \"context\": \"Terminal\",
+    \"bindings\": {}
+  }
+]
+";
+
+pub fn config_dir() -> PathBuf {
+    match std::env::var_os(CONFIG_DIR_ENV) {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+        _ => home_dir().join(".config").join(CONFIG_DIR_NAME),
+    }
+}
+
+pub fn settings_path() -> PathBuf {
+    config_dir().join(SETTINGS_FILE_NAME)
+}
+
+pub fn keymap_path() -> PathBuf {
+    config_dir().join(KEYMAP_FILE_NAME)
+}
+
+pub fn load_settings(cx: &mut App) {
+    let path = settings_path();
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            eprintln!("failed to read {}: {error}", path.display());
+            return;
+        }
+    };
+
+    let result =
+        cx.update_global::<SettingsStore, _>(|store, cx| store.set_user_settings(&text, cx));
+
+    if let Some(error) = result.parse_error() {
+        eprintln!(
+            "settings error in {} (other values may still apply): {error}",
+            path.display()
+        );
+    }
+    if let MigrationStatus::Failed { error } = &result.migration_status {
+        eprintln!("settings migration failed, {}: {error}", path.display());
+    }
+}
+
+pub fn load_keymap(cx: &mut App) -> Vec<KeyBinding> {
+    let path = keymap_path();
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(error) => {
+            eprintln!("failed to read {}: {error}", path.display());
+            return Vec::new();
+        }
+    };
+
+    match KeymapFile::load(&text, cx) {
+        KeymapFileLoadResult::Success { key_bindings } => key_bindings,
+        KeymapFileLoadResult::SomeFailedToLoad {
+            key_bindings,
+            error_message,
+        } => {
+            eprintln!("keymap partly loaded, {}: {error_message}", path.display());
+            key_bindings
+        }
+        KeymapFileLoadResult::JsonParseFailure { error } => {
+            eprintln!("keymap not loaded, {}: {error:#}", path.display());
+            Vec::new()
+        }
+    }
+}
+
+pub fn write_defaults_if_missing() {
+    let dir = config_dir();
+    if let Err(error) = std::fs::create_dir_all(&dir) {
+        eprintln!("failed to create {}: {error}", dir.display());
+        return;
+    }
+    write_if_missing(&dir.join(SETTINGS_FILE_NAME), DEFAULT_SETTINGS);
+    write_if_missing(&dir.join(KEYMAP_FILE_NAME), DEFAULT_KEYMAP);
+}
+
+fn write_if_missing(path: &std::path::Path, content: &str) {
+    if path.exists() {
+        return;
+    }
+    if let Err(error) = std::fs::write(path, content) {
+        eprintln!("failed to write {}: {error}", path.display());
+    }
+}
+
+pub fn debug_state(cx: &App, user_bindings: usize) {
+    let terminal_settings = TerminalSettings::get_global(cx);
+    let theme_settings = ThemeSettings::get_global(cx);
+
+    let font_family = terminal_settings.font_family.as_ref().map_or_else(
+        || theme_settings.buffer_font.family.to_string(),
+        |family| family.0.to_string(),
+    );
+    let font_size = f32::from(terminal_settings.font_size.map_or_else(
+        || theme_settings.buffer_font_size(cx),
+        |size| theme_settings::adjusted_font_size(size, cx),
+    ));
+
+    eprintln!(
+        "[debug] config {} font {font_family} size {font_size} line height {} theme {} user key bindings {user_bindings}",
+        config_dir().display(),
+        terminal_settings.line_height.value(),
+        cx.theme().name,
+    );
+}
