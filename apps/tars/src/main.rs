@@ -100,7 +100,11 @@ fn load_embedded_fonts(cx: &App) {
 }
 
 fn open_window(cx: &mut App) -> Result<()> {
-    let bounds = Bounds::centered(None, size(px(1100.), px(700.)), cx);
+    let display = std::env::var("TARS_DISPLAY")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .and_then(|index| cx.displays().get(index).map(|display| display.id()));
+    let bounds = Bounds::centered(display, size(px(1100.), px(700.)), cx);
     let handle = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
