@@ -1182,3 +1182,155 @@ impl Render for Pane {
             .child(root)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bounds_at(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
+        Bounds::new(gpui::point(px(x), px(y)), gpui::size(px(width), px(height)))
+    }
+
+    fn pane_with(leaves: Vec<(NodePath, [f32; 4])>) -> Pane {
+        Pane {
+            root: PaneNode::empty(),
+            focused: NodePath::root(),
+            leaf_bounds: leaves
+                .into_iter()
+                .map(|(path, [x, y, width, height])| (path, bounds_at(x, y, width, height)))
+                .collect(),
+            window_title: String::new(),
+            _save_task: None,
+        }
+    }
+
+    fn quad_pane() -> Pane {
+        pane_with(vec![
+            (node_path(&[false, false]), [0., 0., 100., 100.]),
+            (node_path(&[false, true]), [100., 0., 100., 100.]),
+            (node_path(&[true, false]), [0., 100., 100., 100.]),
+            (node_path(&[true, true]), [100., 100., 100., 100.]),
+        ])
+    }
+
+    fn nearest_leaf_id(pane: &Pane, current: NodePath, direction: Direction) -> Option<usize> {
+        pane.nearest_leaf(current, direction)
+            .map(|path| path.pack(0))
+    }
+
+    #[test]
+    fn test_node_path_walks_children_and_parents() {
+        let path = NodePath::root()
+            .child(Side::B)
+            .child(Side::A)
+            .child(Side::B);
+
+        assert_eq!(path.depth, 3);
+        assert!(path.side_at(0) == Side::B);
+        assert!(path.side_at(1) == Side::A);
+        assert!(path.side_at(2) == Side::B);
+        assert!(path.last_side() == Side::B);
+        assert!(!path.is_root());
+        assert!(!path.is_first());
+        assert!(path == node_path(&[true, false, true]));
+
+        let parent = path.parent();
+        assert_eq!(parent.depth, 2);
+        assert!(parent == node_path(&[true, false]));
+        assert!(parent.last_side() == Side::A);
+
+        let root = node_path(&[]);
+        assert!(root.is_root());
+        assert!(root.is_first());
+        assert!(root.child(Side::A) == node_path(&[false]));
+        assert!(node_path(&[false]).is_first());
+    }
+
+    #[test]
+    fn test_node_path_pack_keeps_path_and_leaf_index_apart() {
+        let root = NodePath::root();
+        assert_eq!(root.pack(0), 0);
+        assert_eq!(root.pack(7), 7);
+        assert_eq!(root.pack(300), 255);
+
+        let path = node_path(&[true, false, true]);
+        assert_eq!(path.pack(0), 0b101 << 8);
+        assert_eq!(path.pack(3), 0b101 << 8 | 3);
+        assert_ne!(path.pack(3), node_path(&[false, true, true]).pack(3));
+    }
+
+    #[test]
+    fn test_direction_maps_to_axis_and_sign() {
+        assert_eq!(Direction::Left.axis(), Axis::Horizontal);
+        assert_eq!(Direction::Right.axis(), Axis::Horizontal);
+        assert_eq!(Direction::Up.axis(), Axis::Vertical);
+        assert_eq!(Direction::Down.axis(), Axis::Vertical);
+
+        assert!(!Direction::Left.forward());
+        assert!(Direction::Right.forward());
+        assert!(!Direction::Up.forward());
+        assert!(Direction::Down.forward());
+    }
+
+    #[test]
+    fn test_nearest_leaf_picks_the_neighbour_in_each_direction() {
+        let pane = quad_pane();
+        let top_left = node_path(&[false, false]);
+
+        assert_eq!(
+            nearest_leaf_id(&pane, top_left, Direction::Right),
+            Some(node_path(&[false, true]).pack(0))
+        );
+        assert_eq!(
+            nearest_leaf_id(&pane, top_left, Direction::Down),
+            Some(node_path(&[true, false]).pack(0))
+        );
+        assert_eq!(nearest_leaf_id(&pane, top_left, Direction::Left), None);
+        assert_eq!(nearest_leaf_id(&pane, top_left, Direction::Up), None);
+    }
+
+    #[test]
+    fn test_nearest_leaf_smallest_gap_wins_before_the_closest_centre() {
+        let pane = pane_with(vec![
+            (node_path(&[false]), [0., 0., 100., 100.]),
+            (node_path(&[true]), [300., 0., 100., 100.]),
+            (node_path(&[false, true]), [120., 40., 100., 100.]),
+        ]);
+
+        assert_eq!(
+            nearest_leaf_id(&pane, node_path(&[false]), Direction::Right),
+            Some(node_path(&[false, true]).pack(0))
+        );
+    }
+
+    #[test]
+    fn test_nearest_leaf_tolerates_divider_rounding_but_not_overlap() {
+        let touching = pane_with(vec![
+            (node_path(&[false]), [0., 0., 100., 100.]),
+            (node_path(&[true]), [99.5, 0., 100., 100.]),
+        ]);
+        assert_eq!(
+            nearest_leaf_id(&touching, node_path(&[false]), Direction::Right),
+            Some(node_path(&[true]).pack(0))
+        );
+
+        let overlapping = pane_with(vec![
+            (node_path(&[false]), [0., 0., 100., 100.]),
+            (node_path(&[true]), [90., 0., 100., 100.]),
+        ]);
+        assert_eq!(
+            nearest_leaf_id(&overlapping, node_path(&[false]), Direction::Right),
+            None
+        );
+    }
+
+    #[test]
+    fn test_nearest_leaf_returns_none_for_an_unknown_leaf() {
+        let pane = quad_pane();
+
+        assert_eq!(
+            nearest_leaf_id(&pane, node_path(&[false, false, true]), Direction::Right),
+            None
+        );
+    }
+}

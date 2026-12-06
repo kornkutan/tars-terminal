@@ -315,3 +315,61 @@ fn pattern_for(query: &str) -> Option<String> {
     }
     Some(pattern)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn range(start: (i32, usize), end: (i32, usize)) -> Range {
+        Range::new(Point::new(start.0, start.1), Point::new(end.0, end.1))
+    }
+
+    #[test]
+    fn test_nearest_match_picks_the_first_range_at_or_after_the_cursor() {
+        let matches = [
+            range((0, 0), (0, 3)),
+            range((5, 2), (5, 6)),
+            range((9, 0), (9, 1)),
+        ];
+
+        assert_eq!(nearest_match(&matches, Some(Point::new(0, 1))), Some(0));
+        assert_eq!(nearest_match(&matches, Some(Point::new(1, 0))), Some(1));
+        assert_eq!(nearest_match(&matches, Some(Point::new(5, 6))), Some(1));
+        assert_eq!(nearest_match(&matches, Some(Point::new(5, 7))), Some(2));
+        assert_eq!(nearest_match(&matches, Some(Point::new(40, 0))), Some(2));
+    }
+
+    #[test]
+    fn test_nearest_match_needs_a_cursor_and_a_match() {
+        let matches = [range((0, 0), (0, 3))];
+
+        assert_eq!(nearest_match(&matches, None), None);
+        assert_eq!(nearest_match(&[], Some(Point::new(0, 0))), None);
+    }
+
+    #[test]
+    fn test_pattern_for_escapes_regex_metacharacters() {
+        assert_eq!(pattern_for(""), None);
+        assert_eq!(pattern_for("abc_123").as_deref(), Some("abc_123"));
+        assert_eq!(pattern_for("a.c").as_deref(), Some("a\\.c"));
+        assert_eq!(pattern_for("1+1=2").as_deref(), Some("1\\+1\\=2"));
+        assert_eq!(pattern_for("a|b").as_deref(), Some("a\\|b"));
+        assert_eq!(pattern_for("[x]").as_deref(), Some("\\[x\\]"));
+        assert_eq!(pattern_for("(a)").as_deref(), Some("\\(a\\)"));
+        assert_eq!(pattern_for("^$").as_deref(), Some("\\^\\$"));
+    }
+
+    #[test]
+    fn test_pattern_for_output_compiles_as_a_search() {
+        for query in [
+            ".", "*", "+", "?", "(", ")", "[", "]", "{", "}", "^", "$", "|", "\\", "a.b*c", "1+1",
+            "a b", "foo_bar", "-x",
+        ] {
+            let pattern = pattern_for(query).expect("a non-empty query gives a pattern");
+            assert!(
+                Search::new(&pattern).is_some(),
+                "{query:?} produced the invalid pattern {pattern:?}"
+            );
+        }
+    }
+}
