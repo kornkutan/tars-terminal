@@ -3,7 +3,8 @@ use gpui::{
     App, Context, Entity, FocusHandle, Focusable, MouseButton, MouseDownEvent, Pixels, Render,
     ScrollEvent, Task, Window, div, prelude::*,
 };
-use settings::Settings as _;
+use settings::{Settings as _, TerminalBell, TerminalBlink};
+use std::time::{Duration, Instant};
 use terminal::terminal_settings::{CursorShape as SettingsCursorShape, TerminalSettings};
 pub use terminal::{
     Clear, Copy, Modes, MouseInputMode, Paste, ScrollLineDown, ScrollLineUp, ScrollPageDown,
@@ -13,6 +14,9 @@ use theme::ActiveTheme;
 
 use crate::terminal::element::TerminalElement;
 use crate::terminal::types::{ContentMode, TerminalMode};
+
+const BLINK_INTERVAL: Duration = Duration::from_millis(530);
+const BLINK_PAUSE: Duration = Duration::from_millis(500);
 
 /// Filled in when link hovering lands. The element reads it and stays quiet
 /// while it is None.
@@ -38,6 +42,14 @@ pub struct TerminalView {
     pub(crate) hover: Option<HoverState>,
     pub(crate) mode: TerminalMode,
     read_only: bool,
+    cursor_visible: bool,
+    terminal_wants_blink: bool,
+    window_title: String,
+    pending_title: Option<String>,
+    pending_bell: bool,
+    exited: bool,
+    blink_task: Option<Task<()>>,
+    blink_paused_until: Option<Instant>,
     pub(crate) error: Option<String>,
     dumped: bool,
     window_handle: Option<gpui::AnyWindowHandle>,
@@ -69,6 +81,14 @@ impl TerminalView {
             hover: None,
             mode: TerminalMode::Standalone,
             read_only: false,
+            cursor_visible: true,
+            terminal_wants_blink: false,
+            window_title: String::new(),
+            pending_title: None,
+            pending_bell: false,
+            exited: false,
+            blink_task: None,
+            blink_paused_until: None,
             error: None,
             dumped: false,
             window_handle: Some(window.window_handle()),
@@ -77,11 +97,77 @@ impl TerminalView {
         view
     }
 
+    /// True when the cursor should be painted this frame.
+    fn should_show_cursor(&self, focused: bool, cx: &App) -> bool {
+        if !focused || self.is_alt_screen(cx) {
+            return true;
+        }
+        match TerminalSettings::get_global(cx).blinking {
+            TerminalBlink::Off => true,
+            TerminalBlink::TerminalControlled => !self.terminal_wants_blink,
+            TerminalBlink::On => self.cursor_visible,
+        }
+    }
+
+    /// Keeps the cursor solid for a moment after input, the way Zed does.
+    fn pause_cursor_blinking(&mut self, cx: &mut Context<Self>) {
+        self.cursor_visible = true;
+        self.blink_paused_until = Some(Instant::now() + BLINK_PAUSE);
+        cx.notify();
+    }
+
+    fn start_blinking(&mut self, cx: &mut Context<Self>) {
+        if self.blink_task.is_some() {
+            return;
+        }
+        self.cursor_visible = true;
+        self.blink_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(BLINK_INTERVAL).await;
+                let alive = this.update(cx, |view, cx| {
+                    if matches!(
+                        TerminalSettings::get_global(cx).blinking,
+                        TerminalBlink::Off
+                    ) {
+                        return;
+                    }
+                    if view
+                        .blink_paused_until
+                        .is_some_and(|until| Instant::now() < until)
+                    {
+                        return;
+                    }
+                    view.blink_paused_until = None;
+                    view.cursor_visible = !view.cursor_visible;
+                    cx.notify();
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+
     fn handle_terminal_event(&mut self, event: &terminal::Event, cx: &mut Context<Self>) {
         match event {
-            terminal::Event::TitleChanged => {}
-            terminal::Event::CloseTerminal => {}
-            terminal::Event::Bell => {}
+            terminal::Event::TitleChanged => {
+                if let Some(terminal) = self.terminal.clone() {
+                    let title = terminal.read(cx).title(true);
+                    if !title.is_empty() && title != self.window_title {
+                        self.window_title = title.clone();
+                        self.pending_title = Some(title);
+                    }
+                }
+            }
+            terminal::Event::CloseTerminal => self.exited = true,
+            terminal::Event::Bell => {
+                if matches!(TerminalSettings::get_global(cx).bell, TerminalBell::System) {
+                    self.pending_bell = true;
+                }
+            }
+            terminal::Event::BlinkChanged(blinking) => {
+                self.terminal_wants_blink = *blinking;
+            }
             _ => {}
         }
         cx.notify();
@@ -216,6 +302,7 @@ impl TerminalView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.pause_cursor_blinking(cx);
         if event.prefer_character_input && event.keystroke.key_char.is_some() {
             return;
         }
@@ -234,6 +321,7 @@ impl TerminalView {
                 }
             });
         }
+        self.start_blinking(cx);
         window.invalidate_character_coordinates();
         cx.notify();
     }
@@ -362,19 +450,11 @@ impl TerminalView {
 
     fn handle_mouse_down(
         &mut self,
-        event: &MouseDownEvent,
+        _event: &MouseDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus_handle.clone(), cx);
-        if event.button == MouseButton::Left {
-            if let Some(terminal) = &self.terminal {
-                terminal.update(cx, |terminal, _| {
-                    terminal.select_word_at_event_position(event)
-                });
-            }
-            cx.notify();
-        }
     }
 }
 
@@ -387,6 +467,13 @@ impl Focusable for TerminalView {
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus_handle.is_focused(window);
+        if let Some(title) = self.pending_title.take() {
+            window.set_window_title(&title);
+        }
+        if self.pending_bell {
+            self.pending_bell = false;
+            window.play_system_bell();
+        }
         let focus_handle = self.focus_handle.clone();
         if !self.dumped {
             self.dumped = true;
@@ -455,7 +542,7 @@ impl Render for TerminalView {
                 cx.entity(),
                 focus_handle.clone(),
                 focused,
-                true,
+                self.should_show_cursor(focused, cx),
                 self.mode.clone(),
             )
             .into_any_element(),
