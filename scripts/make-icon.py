@@ -22,6 +22,7 @@ YELLOW_BOTTOM = (240, 166, 34)
 
 # TARS in morse: - .- .-. ...  The prompt is followed by the name.
 MORSE_ROWS = ["- .-", ".-. ..."]
+LETTER_GAP = 2  # in dots; the gap inside a letter is 1
 
 
 def squircle_mask(size: int) -> Image.Image:
@@ -91,8 +92,8 @@ def chevron(height: int, stroke: int) -> Image.Image:
 
 
 def units(code: str) -> int:
-    # dot = 1, dash = 3, gap = 1, letter gap = 3
-    return sum(3 if c in "- " else 1 for c in code) + sum(c in ".-" for c in code) - 1
+    # dot = 1, dash = 3, gap = 1
+    return sum(3 if c == "-" else LETTER_GAP if c == " " else 1 for c in code) + sum(c in ".-" for c in code) - 1
 
 
 def morse(dot: int) -> Image.Image:
@@ -106,7 +107,7 @@ def morse(dot: int) -> Image.Image:
         cy = dot // 2 + ri * 2 * dot
         for c in code:
             if c == " ":
-                x += dot * 3
+                x += dot * LETTER_GAP
                 continue
             length = dot * (3 if c == "-" else 1)
             d.rounded_rectangle((x * SS, (cy - dot // 2) * SS, (x + length) * SS, (cy + dot // 2) * SS), radius=dot * SS // 2, fill=255)
@@ -120,7 +121,7 @@ def shape(mask: Image.Image, top, bottom) -> Image.Image:
     return img
 
 
-def place(art: Image.Image, mask: Image.Image, xy, top, bottom, shadow_blur, shadow_alpha, shadow_drop, glow=None):
+def place(art: Image.Image, mask: Image.Image, xy, top, bottom, shadow_blur, shadow_alpha, shadow_drop, clip, glow=None):
     """Put a shape on the tile with a drop shadow for depth, and an optional colored halo."""
     x, y = xy
     w, h = mask.size
@@ -137,14 +138,17 @@ def place(art: Image.Image, mask: Image.Image, xy, top, bottom, shadow_blur, sha
         halo.putalpha(field.filter(ImageFilter.GaussianBlur(blur - shadow_blur)).point(lambda v: v * alpha // 100))
         art.alpha_composite(halo, (x - pad, y - pad))
     art.alpha_composite(shape(mask, top, bottom), (x, y))
+    # Shadows and glow may reach past the tile; the tile edge stays clean.
+    art.putalpha(clip)
 
 
 def master() -> Image.Image:
     art = tile(ART)
+    tile_mask = art.getchannel("A").copy()
     glyph = chevron(height=int(ART * 0.24), stroke=int(ART * 0.065))
     dots = morse(dot=int(ART * 0.046))
-    place(art, glyph, (int(ART * 0.15), int(ART * 0.15)), GLYPH_TOP, GLYPH_BOTTOM, ART // 70, 55, ART // 110)
-    place(art, dots, (ART - int(ART * 0.13) - dots.width, int(ART * 0.63)), YELLOW_TOP, YELLOW_BOTTOM, ART // 160, 50, ART // 410, glow=(YELLOW_BOTTOM, ART // 50, 45))
+    place(art, glyph, (int(ART * 0.15), int(ART * 0.15)), GLYPH_TOP, GLYPH_BOTTOM, ART // 70, 55, ART // 110, tile_mask)
+    place(art, dots, (ART - int(ART * 0.13) - dots.width, int(ART * 0.63)), YELLOW_TOP, YELLOW_BOTTOM, ART // 160, 50, ART // 410, glow=(YELLOW_BOTTOM, ART // 50, 45), clip=tile_mask)
 
     canvas = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
     canvas.paste(art, ((SIZE - ART) // 2, (SIZE - ART) // 2))
