@@ -18,6 +18,7 @@ pub use terminal::{
 use theme::ActiveTheme;
 use ui::ContextMenu;
 
+use crate::config;
 use crate::stats;
 use crate::terminal::element::TerminalElement;
 use crate::terminal::scrollbar::{ScrollbarState, TerminalScrollbar};
@@ -610,13 +611,17 @@ impl TerminalView {
     /// Slides the bar along the top edge while a command runs, and looks again
     /// every couple of seconds for a command that ends quietly.
     fn animate_running_bar(&mut self, cx: &mut Context<Self>) {
+        if !config::running_indicator() {
+            self.schedule_running_check(RUNNING_CHECK_INTERVAL, cx);
+            return;
+        }
         self.running_task = Some(cx.spawn(async move |this, cx| {
             let mut ticks = 0u32;
             loop {
                 cx.background_executor().timer(RUNNING_BAR_PERIOD).await;
                 let keep_going = this
                     .update(cx, |view, cx| {
-                        if !view.running {
+                        if !view.running || !config::running_indicator() {
                             return false;
                         }
                         view.bar_phase = (view.bar_phase + 0.02) % 2.;
@@ -629,6 +634,12 @@ impl TerminalView {
                     })
                     .unwrap_or(false);
                 if !keep_going {
+                    this.update(cx, |view, cx| {
+                        if view.running {
+                            view.schedule_running_check(RUNNING_CHECK_INTERVAL, cx);
+                        }
+                    })
+                    .ok();
                     break;
                 }
             }
@@ -1068,7 +1079,7 @@ impl Render for TerminalView {
                 }),
             )
             .child(content)
-            .children(self.running.then(|| {
+            .children((self.running && config::running_indicator()).then(|| {
                 div()
                     .absolute()
                     .top_0()

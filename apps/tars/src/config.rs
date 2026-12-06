@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui::{App, BorrowAppContext as _, KeyBinding, px};
 use settings::{KeymapFile, KeymapFileLoadResult, MigrationStatus, Settings, SettingsStore};
@@ -16,10 +17,13 @@ const STATE_DIR_NAME: &str = "tars-terminal";
 const SETTINGS_FILE_NAME: &str = "settings.json";
 const KEYMAP_FILE_NAME: &str = "keymap.json";
 
+static RUNNING_INDICATOR: AtomicBool = AtomicBool::new(true);
+
 const DEFAULT_SETTINGS: &str = "{
   \"terminal\": {
     \"font_size\": 13,
-    \"cursor_shape\": \"bar\"
+    \"cursor_shape\": \"bar\",
+    \"running_indicator\": true
   }
 }
 ";
@@ -93,6 +97,7 @@ pub fn change_setting(cx: &mut App, change: impl FnOnce(&mut serde_json::Value))
 }
 
 fn apply_settings(cx: &mut App, text: &str) {
+    RUNNING_INDICATOR.store(parse_running_indicator(text), Ordering::Relaxed);
     let path = settings_path();
     let result =
         cx.update_global::<SettingsStore, _>(|store, cx| store.set_user_settings(text, cx));
@@ -141,6 +146,23 @@ pub fn theme_is_dark(cx: &App) -> bool {
 
 pub fn set_theme(name: &'static str, cx: &mut App) {
     change_setting(cx, |value| value["theme"] = name.into());
+}
+
+pub fn running_indicator() -> bool {
+    RUNNING_INDICATOR.load(Ordering::Relaxed)
+}
+
+pub fn set_running_indicator(on: bool, cx: &mut App) {
+    change_setting(cx, |value| {
+        value["terminal"]["running_indicator"] = on.into()
+    });
+}
+
+fn parse_running_indicator(text: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|value| value["terminal"]["running_indicator"].as_bool())
+        .unwrap_or(true)
 }
 
 pub fn load_keymap(cx: &mut App) -> Vec<KeyBinding> {
@@ -208,4 +230,39 @@ pub fn debug_state(cx: &App, user_bindings: usize) {
         terminal_settings.line_height.value(),
         cx.theme().name,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_running_indicator;
+
+    #[test]
+    fn running_indicator_defaults_to_on_when_missing() {
+        assert!(parse_running_indicator(
+            "{\"terminal\": {\"font_size\": 13}}"
+        ));
+        assert!(parse_running_indicator("{}"));
+        assert!(parse_running_indicator("not json"));
+    }
+
+    #[test]
+    fn running_indicator_reads_the_boolean() {
+        assert!(parse_running_indicator(
+            "{\"terminal\": {\"running_indicator\": true}}"
+        ));
+        assert!(!parse_running_indicator(
+            "{\"terminal\": {\"running_indicator\": false}}"
+        ));
+    }
+
+    #[test]
+    fn running_indicator_ignores_a_wrong_type() {
+        assert!(parse_running_indicator(
+            "{\"terminal\": {\"running_indicator\": \"off\"}}"
+        ));
+        assert!(parse_running_indicator(
+            "{\"terminal\": {\"running_indicator\": 0}}"
+        ));
+        assert!(parse_running_indicator("{\"terminal\": 5}"));
+    }
 }

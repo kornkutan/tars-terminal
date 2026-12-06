@@ -22,6 +22,7 @@ actions!(
         FontReset,
         ThemeLight,
         ThemeDark,
+        ToggleRunningIndicator,
         Hide,
         HideOthers,
         ShowAll,
@@ -41,6 +42,7 @@ pub fn init(cx: &mut App) {
     cx.on_action(|_: &FontReset, cx| config::set_font_size(config::DEFAULT_FONT_SIZE, cx));
     cx.on_action(|_: &ThemeLight, cx| set_theme(config::LIGHT_THEME, cx));
     cx.on_action(|_: &ThemeDark, cx| set_theme(config::DARK_THEME, cx));
+    cx.on_action(|_: &ToggleRunningIndicator, cx| toggle_running_indicator(cx));
     cx.on_action(|_: &Hide, cx| cx.hide());
     cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
@@ -75,6 +77,9 @@ pub fn set_menus(cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action("Light Theme", ThemeLight).checked(!dark),
             MenuItem::action("Dark Theme", ThemeDark).checked(dark),
+            MenuItem::separator(),
+            MenuItem::action("Running Indicator", ToggleRunningIndicator)
+                .checked(config::running_indicator()),
         ]),
         Menu::new("Shell").items([
             MenuItem::action("New Tab", NewTab),
@@ -95,6 +100,11 @@ pub fn set_menus(cx: &mut App) {
 
 fn set_theme(name: &'static str, cx: &mut App) {
     config::set_theme(name, cx);
+    set_menus(cx);
+}
+
+fn toggle_running_indicator(cx: &mut App) {
+    config::set_running_indicator(!config::running_indicator(), cx);
     set_menus(cx);
 }
 

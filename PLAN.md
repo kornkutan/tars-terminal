@@ -465,6 +465,8 @@ Not done: real signing, notarization, install into `/Applications`.
   a 2 px blue bar slides along the top edge, left to right and back. Detected
   from the pty foreground process group, confirmed 150 ms later; the bar timer
   runs only while a command runs.
+- The bar can be switched off: Settings menu, Running Indicator, or
+  `"running_indicator": false` under `terminal` in `settings.json`. Default on.
 - `cmd-1` to `cmd-9` select the nth tab of the focused pane.
 - Drag a tab with the mouse to reorder it in its row or drop it into another
   split pane.
