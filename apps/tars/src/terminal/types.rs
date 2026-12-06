@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 use gpui::{
     App, BorderStyle, Bounds, Pixels, Point, ShapedLine, TextAlign, Window, fill, outline, px, size,
 };

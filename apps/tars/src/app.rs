@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 use gpui::{App, Context, Entity, FocusHandle, Focusable, Render, Window, div, prelude::*};
 use theme::ActiveTheme;
 
