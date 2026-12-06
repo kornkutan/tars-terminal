@@ -188,7 +188,7 @@ PLAN.md              milestones, keep/drop list, risks
 PATCHES.md           every edit inside vendor/zed
 scripts/bootstrap.sh rebuilds vendor/zed
 scripts/bundle.sh    .app and dmg into target/release/bundle
-scripts/make-icon.py cuts icon-source.png and builds AppIcon.icns
+scripts/make-icon.py draws the icon and builds AppIcon.icns (needs Pillow and numpy)
 vendor/zed/          upstream source, sparse checkout, no Cargo.toml (kept as Cargo.toml.upstream)
 apps/tars/           the product crate
   src/main.rs        boot: platform, assets, settings, theme, fonts, window
@@ -197,7 +197,7 @@ apps/tars/           the product crate
   src/pane.rs        tabs and splits
   src/config.rs      settings and keymap paths, rebrand hook
   src/session.rs     JSON session restore
-  resources/         icon-source.png (from an image model), cut and sized by scripts/make-icon.py
+  resources/         AppIcon.icns, built by scripts/make-icon.py
 ```
 
 The workspace lives at the repo root, not inside `vendor/zed`, because cargo

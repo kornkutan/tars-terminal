@@ -436,9 +436,9 @@ in 1m 24s with a warm compile cache.
 and its dmg step drives Finder. `scripts/bundle.sh` does the same with
 `codesign` and `hdiutil`, about 70 lines.
 
-The icon came from Higgsfield (Seedream 5.0 Lite, 1 credit per image, three
-images tried). GPT Image 2.6, Recraft and Nano Banana refused with
-`job_minimum_basic_plan_required` on the free plan.
+The icon is drawn by `scripts/make-icon.py` (PIL and numpy): tile, prompt and
+morse. Nine Higgsfield images (Seedream 5.0 Lite) were tried first and dropped;
+GPT Image 2.6, Recraft and Nano Banana need a paid plan.
 
 Not done: real signing, notarization, install into `/Applications`.
 
@@ -447,10 +447,9 @@ Not done: real signing, notarization, install into `/Applications`.
 1. Divider drag is written but not verified with a real pointer.
 2. Memory budget against 4 full scrollbacks, see the performance table.
 3. Settings trim: patch `fs` and `settings_content` or leave them. Open decision.
-4. App icon is a first draft: a matte black monolith slab with one amber
-   light bar, generated with Seedream 5.0 Lite through Higgsfield, cut out and
-   sized by `scripts/make-icon.py` from `apps/tars/resources/icon-source.png`.
-   Waiting for The Principal to approve or ask for another round.
+4. App icon: black squircle, white `>` top left, TARS in morse (`- .- .-. ...`)
+   in yellow bottom right, drawn in code by `scripts/make-icon.py`. The
+   Principal picked this layout. Tuning (dot size, glow, tile shade) is open.
 5. Signing: ad-hoc only. No Developer ID certificate. Gatekeeper on another
    Mac asks for a right click, Open, on first launch.
 6. Install into `/Applications` and launch from Finder is not done by the
