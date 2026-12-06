@@ -18,7 +18,7 @@ const KEYMAP_FILE_NAME: &str = "keymap.json";
 
 const DEFAULT_SETTINGS: &str = "{
   \"terminal\": {
-    \"font_size\": 15
+    \"font_size\": 13
   }
 }
 ";
@@ -115,7 +115,7 @@ pub fn font_size(cx: &App) -> f32 {
     )
 }
 
-pub const DEFAULT_FONT_SIZE: f32 = 15.;
+pub const DEFAULT_FONT_SIZE: f32 = 13.;
 pub const MIN_FONT_SIZE: f32 = 8.;
 pub const MAX_FONT_SIZE: f32 = 40.;
 pub const LIGHT_THEME: &str = "One Light";
