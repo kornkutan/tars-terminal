@@ -1,7 +1,7 @@
 # TARS Terminal: plan
 
 A terminal emulator built from Zed's shell, with all editor capability removed.
-Status: M1 and M2 done, M3 built with its gate partly met, M4 next.
+Status: M1 to M3 done, M4 built with one check open (divider drag), M5 next.
 
 ## Goal
 
@@ -312,34 +312,51 @@ run. `tars --stats` prints boot phases, CPU frame time and key latency.
 | First painted frame | 400 ms | 157 to 172 ms over 9 launches | pass |
 | Warm start, median of 5 | 250 ms | 158 ms | pass |
 | Key press to glyph | 8 ms p95, 16 ms max | pty round trip 0.46 ms; keystroke to end of the drawn frame 15.3 ms (1 sample, includes the wait for display refresh) | not measured |
-| CPU frame time, 1 pane | 8 ms p95 | p95 1.45 ms, max 7.28 ms under `yes` | pass, 4 panes not built yet |
-| `yes` for 3 s | no frame over 33 ms | 0 of 251 | pass, typing during `yes` not tested |
+| CPU frame time | 8 ms p95 | 1 pane under `yes`: p95 0.99 ms. 4 panes with `yes` in all four: p95 4.47 ms, max 7.13 ms, 0 frames over 33 ms | pass |
+| `yes` for 3 s | no frame over 33 ms | 0 of 487 frames, 1 and 4 panes | pass, typing during `yes` not tested |
 | Resize under `yes` | under 50 ms stall | not re-measured | open |
 | Idle CPU, focused | 0.5 percent | 0.2 to 0.3 percent with the cursor blinking | pass |
 | Idle CPU, unfocused | 0.5 percent | 0.0 percent | pass |
-| Memory, 1 pane | 120 MB for 4 panes | 87 MB idle, 121 MB after 7 s of `yes` | at risk |
+| Memory | 120 MB for 4 panes, 10k scrollback | 1 pane: 72 MB idle, 106 MB with a full scrollback. 4 panes with full scrollbacks: 162 MB | fail |
 
 Key to glyph needs a frame timestamp from the display, not an app timer. The
-app numbers are a floor plus display scheduling. Revisit with the 4 pane build.
+app numbers are a floor plus display scheduling.
 
-## M3 status: tabs, built, gate partly met
+Memory is about 23 MB per pane with a full 10k line scrollback. The 120 MB
+budget cannot hold 4 such panes. Decision for The Principal: raise the budget
+to about 170 MB, or lower the default scrollback.
 
-`apps/tars/src/pane.rs`. Seen on screen from a release build: three tabs in
-the strip with a close button on the active tab, `cmd-w` closes a tab and the
-neighbor to the left becomes active, `ctrl-tab` switches, `cmd-t` opens a tab,
-clicking a tab activates it, an exited shell shows `[exited]` in its label, the
-window title follows the active tab, `cmd-w` on the last tab quits the app.
+## M3 status: tabs, done
 
-Not verified: `cmd-{`, `cmd-}` and `ctrl-shift-tab` (the strings follow Zed's
-own macOS keymap but were not driven on screen), three different shells,
-closing the middle tab of three.
+`apps/tars/src/pane.rs`. Gate met on 2026-12-06, release build, driven by
+`TARS_KEYS_SEQ` and checked on screen with `screencapture` plus `vision`: three
+tabs run three different shells (`vim`, `sh`, `top`), `cmd-w` on the middle tab
+leaves the left neighbor active, `cmd-}` and `cmd-{` move to the next and
+previous tab, `ctrl-shift-tab` moves back, an exited shell shows `[exited]`,
+`cmd-w` on the last tab quits the app. Clicking a tab and `ctrl-tab` were
+driven with a real mouse and keys earlier the same day.
 
 Known: tabs cap at 220 px, so the strip is mostly empty in a 1100 px window.
-- No window title updates from the shell, no bell handling.
+
+## M4 status: splits, built, gate met except the divider drag
+
+Same file. Seen on screen from a release build: `cmd-d` and `cmd-shift-d` build
+a 2x2 grid where every pane has its own tab strip and accepts input, `cmd-alt`
+plus an arrow moves focus to the right pane in all four directions, `cmd-w` on
+a pane with one tab removes it and its sibling takes the space.
+
+Not verified: dragging the divider. It needs a real pointer and the machine
+was in use. Do it first thing next session.
+
+Testing note: The Principal works on the main display while agents test, so
+test windows open on the laptop screen (`TARS_WINDOW_ORIGIN=3406,1727
+TARS_HEADLESS=1`) and input comes from `TARS_KEYS_SEQ`, never from System
+Events keystrokes, which land in whatever window the human is typing into.
 
 ## Still open
 
-1. Splits: keyboard only in v1, dragging later? Plan assumes yes.
+1. Splits: divider drag is written but not verified on screen.
+2. Memory budget against 4 full scrollbacks, see the performance table.
 
 ## Decided by The Principal, second round
 

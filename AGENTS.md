@@ -127,6 +127,10 @@ are the verification path for every UI gate.
 | `TARS_DUMP` | print the visible buffer as plain text, with grid size, to stderr |
 | `TARS_WINDOW_ORIGIN` | `x,y` top-left corner of the first window in global screen points, for testing on a chosen screen |
 | `TARS_TABS` | open this many tabs 2 s after start, for tab strip checks |
+| `TARS_SPLITS` | `r` and `d` per split (right, down), applied to the focused pane 2 s after start |
+| `TARS_FOCUS` | `left,right,up,down` comma separated, focus moves 3 s after start |
+| `TARS_KEYS_SEQ` | comma separated keystrokes (`cmd-t`, `ctrl-tab`, `p`, `enter`), dispatched through the keymap 2 s after start, 300 ms apart |
+| `TARS_HEADLESS` | when set, the app does not bring its window to the front at start, for tests that must not steal focus |
 | `TARS_QUIT` | quit after this many seconds and print the stats report, for headless perf runs |
 | `TARS_DEBUG` | extra chatter on the clipboard and action paths |
 | `TARS_KEYS` | log every keystroke seen by the app |

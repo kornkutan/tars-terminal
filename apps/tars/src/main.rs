@@ -66,7 +66,9 @@ fn main() -> Result<()> {
                 eprintln!("failed to open window: {error:#}");
                 cx.quit();
             }
-            cx.activate(true);
+            if std::env::var("TARS_HEADLESS").is_err() {
+                cx.activate(true);
+            }
             stats::mark("window-open");
         });
 
