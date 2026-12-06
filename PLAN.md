@@ -1,7 +1,7 @@
 # TARS Terminal: plan
 
 A terminal emulator built from Zed's shell, with all editor capability removed.
-Status: M1 to M3 done, M4 built with one check open (divider drag), M5 next.
+Status: M1 to M3 done, M4 built with one check open (divider drag), M5 in progress.
 
 ## Goal
 
@@ -98,7 +98,7 @@ and again at M6 with a release build. Dev profile numbers do not count.
 | `yes` for 3 s in one pane | no frame over 33 ms, input still works | same timer plus typing while it runs |
 | Window resize while `yes` runs | under 50 ms stall | manual plus frame timer |
 | Idle CPU, one pane, focused | 0.5 percent or less | `top -pid $(pgrep tars)` |
-| Resident memory, 4 panes, 10k scrollback | 120 MB or less | `/usr/bin/time -l target/release/tars` |
+| Resident memory, 4 panes, 10k scrollback | 170 MB or less | `/usr/bin/time -l target/release/tars` |
 
 Mechanisms we inherit from Zed and must not lose:
 
@@ -317,14 +317,14 @@ run. `tars --stats` prints boot phases, CPU frame time and key latency.
 | Resize under `yes` | under 50 ms stall | not re-measured | open |
 | Idle CPU, focused | 0.5 percent | 0.2 to 0.3 percent with the cursor blinking | pass |
 | Idle CPU, unfocused | 0.5 percent | 0.0 percent | pass |
-| Memory | 120 MB for 4 panes, 10k scrollback | 1 pane: 72 MB idle, 106 MB with a full scrollback. 4 panes with full scrollbacks: 162 MB | fail |
+| Memory | 120 MB for 4 panes, 10k scrollback | 1 pane: 72 MB idle, 106 MB with a full scrollback. 4 panes with full scrollbacks: 162 MB | pass |
 
 Key to glyph needs a frame timestamp from the display, not an app timer. The
 app numbers are a floor plus display scheduling.
 
 Memory is about 23 MB per pane with a full 10k line scrollback. The 120 MB
-budget cannot hold 4 such panes. Decision for The Principal: raise the budget
-to about 170 MB, or lower the default scrollback.
+budget could not hold 4 such panes. The Principal raised it to 170 MB on
+2026-12-06.
 
 ## M3 status: tabs, done
 
@@ -352,6 +352,8 @@ Testing note: The Principal works on the main display while agents test, so
 test windows open on the laptop screen (`TARS_WINDOW_ORIGIN=3406,1727
 TARS_HEADLESS=1`) and input comes from `TARS_KEYS_SEQ`, never from System
 Events keystrokes, which land in whatever window the human is typing into.
+
+4. Memory budget is 170 MB for 4 panes, raised from 120 MB on 2026-12-06.
 
 ## Still open
 
