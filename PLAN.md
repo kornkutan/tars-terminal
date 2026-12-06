@@ -103,7 +103,7 @@ and again at M6 with a release build. Dev profile numbers do not count.
 |---|---|---|
 | Cold start to first painted frame | 400 ms | `tars --stats` prints boot phases |
 | Warm start | 250 ms | same, median of five launches |
-| Key press to glyph on screen | 8 ms p95, 16 ms max | app-internal timestamps behind `--stats` |
+| Key to wakeup (key to shell echo, before paint) | 8 ms p95, 16 ms max | app-internal timestamps behind `--stats`; key to the end of the drawn frame is reported next to it, the glass cannot be timed |
 | Frame time, 4 panes, 10k scrollback | 8 ms p95 | rolling frame timer, printed on quit |
 | `yes` for 3 s in one pane | no frame over 33 ms, input still works | same timer plus typing while it runs |
 | Window resize while `yes` runs | under 50 ms stall | manual plus frame timer |
@@ -332,7 +332,8 @@ run. `tars --stats` prints boot phases, CPU frame time and key latency.
 | --- | --- | --- | --- |
 | First painted frame | 400 ms | 157 to 172 ms over 9 launches | pass |
 | Warm start, median of 5 | 250 ms | 158 ms | pass |
-| Key press to glyph | 8 ms p95, 16 ms max | 2026-12-06, idle, 20 keys: key to wakeup p95 1.0 ms max 2.0 ms; key to end of the drawn frame p95 8.8 ms max 8.9 ms | measured to frame end only; see below |
+| Key to wakeup (key to shell echo, before paint) | 8 ms p95, 16 ms max | 2026-12-06, idle, 20 keys: p50 0.7 ms p95 1.0 ms max 2.0 ms. During `yes`: p95 5.1 ms | pass |
+| Key to end of the drawn frame | report only | same run, idle: p50 7.2 ms p95 8.8 ms max 8.9 ms. During `yes`: p50 16.6 ms p95 31.8 ms | reported, mostly the wait for the next display tick |
 | CPU frame time | 8 ms p95 | 1 pane under `yes`: p95 0.99 ms. 4 panes with `yes` in all four: p95 4.47 ms, max 7.13 ms, 0 frames over 33 ms | pass |
 | `yes` for 3 s | no frame over 33 ms | 0 of 487 frames, 1 and 4 panes. 2026-12-06: 0 of 290 frames with 20 keys typed during `yes`; key to wakeup p95 5.1 ms, input keeps working | pass |
 | Resize under `yes` | under 50 ms stall | 2026-12-06, `TARS_RESIZE` during `yes`: slowest frame 8.0 ms, 0 of 241 frames over 33 ms | pass |
@@ -345,8 +346,8 @@ app numbers are a floor plus display scheduling. gpui exposes no presented-time
 hook, so the last step to the glass cannot be measured without a vendor patch
 or a high speed camera. The key to frame number is mostly the wait for the
 next display tick: 8.8 ms p95 idle on the laptop panel, and 31.8 ms p95 while
-`yes` streams, when frames come every 33 ms. The budget row should be read as
-key to wakeup against 8 ms, which passes with a large margin.
+`yes` streams, when frames come every 33 ms. The Principal decided to gate on
+key to wakeup only, see the third round of decisions.
 
 Memory is about 23 MB per pane with a full 10k line scrollback. The 120 MB
 budget could not hold 4 such panes. The Principal raised it to 170 MB on
@@ -443,8 +444,22 @@ Found by the fresh clone gate: `bootstrap.sh` ran `git fetch --depth 1 origin
 <commit>` and that fails on a clone that already holds the history. It also
 reverted the `APP_NAME` patch on every rerun. Both fixed in `bootstrap.sh`.
 
-Not measured: clean build time before and after the prune. The fresh build ran
-in 1m 24s with a warm compile cache.
+Clean build time, measured 2026-12-06 on an M3 Pro, dev profile, empty
+target dir, full workspace at 0fa36fb against the pruned tree:
+
+| Metric | Before | After |
+| --- | --- | --- |
+| Cold `cargo build -p tars`, wall | 102 s | 91 s |
+| Cold build, CPU time (user plus sys) | 644 s | 595 s |
+| No-op `cargo check -p tars`, median of 3 | 1.41 s | 0.91 s |
+| `cargo metadata --no-deps` | 0.10 s | 0.06 s |
+| Workspace members | 256 | 62 |
+| Crate directories, size on disk | 255, 90 MB | 61, 27 MB |
+| Packages in `Cargo.lock` | 1814 | 1018 |
+
+The machine was more loaded during the "before" run, so CPU time is the fair
+number: 7.6 percent less. The compiled crate set is identical (493 crates), so
+the prune changes manifest loading and resolution, not codegen.
 
 ## M8 status: packaging, built, gate met except the drag to Applications
 
@@ -517,23 +532,21 @@ and notarization.
    reproduced on 2026-12-06. Screen recordings of the laptop panel (317 and
    342 frames) of a cold launch of the installed binary and of `cmd-n` show no
    bright frame. Waiting for The Principal to say when he still sees it.
-2. Key press to the glass: no display timestamp without a vendor patch or a
-   high speed camera. Decision for The Principal: leave as measured to frame
-   end, or allow one patch.
-3. Settings trim: patch `fs` and `settings_content` or leave them. Open
+2. Settings trim: patch `fs` and `settings_content` or leave them. Open
    decision. Recommend leave.
-4. Signing: ad-hoc only. No Developer ID certificate, no notarization.
+3. Signing: ad-hoc only. No Developer ID certificate, no notarization.
    Gatekeeper on another Mac asks for a right click, Open, on first launch.
-5. Not unit tested because they need a gpui window: `layout_grid`, paint,
-   `cell_style`, `Pane::split` and `resize`, `search_highlights`.
-6. Clean build time before and after the prune was not measured.
+4. `paint` and the theme colour half of `cell_style` have no unit test; both
+   need a gpui window or a `Theme`.
 
 Closed since this list was first written: divider drag (The Principal dragged
 both axes on 2026-12-06), bell and IME, multi-window session (M9 status),
 memory budget (4 full scrollbacks measured 162 MB against 170 MB), app icon
 (black rounded rectangle tile, `>` top left, TARS in morse bottom right, drawn
 by `scripts/make-icon.py`), install into `/Applications`, resize under `yes`,
-typing during `yes`.
+typing during `yes`, key latency (closed by decision, third round, item 1),
+unit tests for grid layout, cell text style, split and resize tree, and search
+highlights (28 tests), clean build time before and after the prune.
 
 ## Decided by The Principal, second round
 
@@ -546,3 +559,13 @@ typing during `yes`.
    glyph advance: `.ZedSans` and "IBM Plex Sans" both measure 31.25 px for
    `MWi` at 16 px, Helvetica measures 31.98. No font override in our code, we
    take Zed's defaults.
+
+## Decided by The Principal, third round
+
+1. Key latency is measured to the end of the drawn frame, not to the glass.
+   No vendor patch for a display timestamp. The gate is key to wakeup against
+   8 ms p95.
+2. The running indicator bar can be switched off and stays optional; default
+   on.
+3. Git: private repo `kornkutan/tars-terminal`, one branch, `develop`. No
+   `main`.
