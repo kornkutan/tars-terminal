@@ -1069,7 +1069,13 @@ fn render_leaf(
         .when(path.is_first(), |this| this.pl(px(TRAFFIC_LIGHT_PADDING)))
         .gap(px(1.))
         .bg(colors.title_bar_background)
-        .text_sm();
+        .text_sm()
+        // A click on the bar itself must not leave the window without a focused
+        // terminal, or the tab keys stop working.
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|pane, _: &MouseDownEvent, window, cx| pane.focus_active_tab(window, cx)),
+        );
 
     for (index, tab) in leaf.tabs.iter().enumerate() {
         let view = tab.view.read(cx);
