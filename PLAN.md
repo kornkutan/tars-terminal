@@ -1,7 +1,7 @@
 # TARS Terminal: plan
 
 A terminal emulator built from Zed's shell, with all editor capability removed.
-Status: M1, M2, M3, M5 done. M4, M6 and M7 built with checks listed below. M8 next.
+Status: M1 to M3, M5 done. M4, M6, M7 and M8 built with checks listed below.
 
 ## Goal
 
@@ -420,13 +420,37 @@ reverted the `APP_NAME` patch on every rerun. Both fixed in `bootstrap.sh`.
 Not measured: clean build time before and after the prune. The fresh build ran
 in 1m 24s with a warm compile cache.
 
+## M8 status: packaging, built, gate met except the drag to Applications
+
+| Check | Result |
+| --- | --- |
+| Build | `./scripts/bundle.sh`: release build, icon, `TARS Terminal.app`, `TARS Terminal 0.1.0.dmg` (11 MB) in `target/release/bundle` |
+| `Info.plist` | `plutil -lint` ok. Name, id `dev.tars.Terminal`, version 0.1.0 from `apps/tars/Cargo.toml`, min macOS 12.0, developer tools category |
+| Signature | `codesign --verify` ok, ad-hoc, no team |
+| Dmg | mounts with `hdiutil`, holds the `.app` and an `/Applications` link, detaches clean |
+| Runs from the bundle | binary inside the `.app` started headless with config and state dirs under `/tmp`: fonts, theme, tab, colored shell output and cursor on screen |
+| Dependencies | `otool -L`: system frameworks only, nothing from the repo or `vendor/zed` |
+| Version | `tars --version` prints `tars 0.1.0`; the release channel gets the same number from `CARGO_PKG_VERSION` |
+
+`cargo-bundle` from the milestone text was not used. It is not installed here
+and its dmg step drives Finder. `scripts/bundle.sh` does the same with
+`codesign` and `hdiutil`, about 70 lines.
+
+Not done: real signing, notarization, install into `/Applications`.
+
 ## Still open
 
 1. Divider drag is written but not verified with a real pointer.
 2. Memory budget against 4 full scrollbacks, see the performance table.
 3. Settings trim: patch `fs` and `settings_content` or leave them. Open decision.
-4. App icon: no `.icns` exists. Belongs to M8 with packaging.
-5. Not unit tested because they need a gpui window: `layout_grid`, paint,
+4. App icon is a first draft, drawn by `scripts/make-icon.py`: a screen tile
+   with a small TARS mascot whose face reads as `>_`. Waiting for The Principal
+   to approve or ask for changes.
+5. Signing: ad-hoc only. No Developer ID certificate. Gatekeeper on another
+   Mac asks for a right click, Open, on first launch.
+6. Install into `/Applications` and launch from Finder is not done by the
+   agent; it takes the keyboard and mouse. The Principal does the drag.
+7. Not unit tested because they need a gpui window: `layout_grid`, paint,
    `cell_style`, `Pane::split` and `resize`, `search_highlights`.
 
 ## Decided by The Principal, second round
