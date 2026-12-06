@@ -4,19 +4,38 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use gpui::{
-    App, ClickEvent, Context, Entity, Focusable, KeyBinding, MouseButton, MouseDownEvent, Render,
+    Along, AnyElement, App, Axis, Bounds, ClickEvent, Context, DragMoveEvent, Entity, FocusHandle,
+    Focusable, Hsla, KeyBinding, Keystroke, MouseButton, MouseDownEvent, Pixels, Render,
     Subscription, Window, actions, div, prelude::*, px,
 };
 use theme::ActiveTheme;
 
 use crate::terminal::TerminalView;
 
-actions!(tars, [NewTab, CloseTab, NextTab, PreviousTab]);
+actions!(
+    tars,
+    [
+        NewTab,
+        CloseTab,
+        NextTab,
+        PreviousTab,
+        SplitRight,
+        SplitDown,
+        MoveFocusLeft,
+        MoveFocusRight,
+        MoveFocusUp,
+        MoveFocusDown
+    ]
+);
 
 const TITLE_BAR_HEIGHT: f32 = 38.;
 const TRAFFIC_LIGHT_PADDING: f32 = 84.;
 const TAB_MIN_WIDTH: f32 = 96.;
 const TAB_MAX_WIDTH: f32 = 220.;
+const DIVIDER_SIZE: f32 = 6.;
+const MIN_PANE_WIDTH: f32 = 140.;
+const MIN_PANE_HEIGHT: f32 = 100.;
+const MAX_SPLIT_DEPTH: u8 = 32;
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
@@ -26,7 +45,103 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-tab", PreviousTab, None),
         KeyBinding::new("cmd-}", NextTab, None),
         KeyBinding::new("cmd-{", PreviousTab, None),
+        KeyBinding::new("cmd-d", SplitRight, None),
+        KeyBinding::new("cmd-shift-d", SplitDown, None),
+        KeyBinding::new("cmd-alt-left", MoveFocusLeft, None),
+        KeyBinding::new("cmd-alt-right", MoveFocusRight, None),
+        KeyBinding::new("cmd-alt-up", MoveFocusUp, None),
+        KeyBinding::new("cmd-alt-down", MoveFocusDown, None),
     ]);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    A,
+    B,
+}
+
+impl Side {
+    fn bit(self) -> u64 {
+        match self {
+            Side::A => 0,
+            Side::B => 1,
+        }
+    }
+}
+
+/// Address of a node in the split tree: one bit per level, set when the walk
+/// took the second child.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+struct NodePath {
+    bits: u64,
+    depth: u8,
+}
+
+impl NodePath {
+    fn root() -> Self {
+        Self::default()
+    }
+
+    fn side_at(&self, depth: u8) -> Side {
+        if (self.bits >> depth) & 1 == 1 {
+            Side::B
+        } else {
+            Side::A
+        }
+    }
+
+    fn child(&self, side: Side) -> Self {
+        Self {
+            bits: self.bits | (side.bit() << self.depth),
+            depth: self.depth + 1,
+        }
+    }
+
+    fn parent(&self) -> Self {
+        Self {
+            bits: self.bits & !(1u64 << (self.depth - 1)),
+            depth: self.depth - 1,
+        }
+    }
+
+    fn last_side(&self) -> Side {
+        self.side_at(self.depth - 1)
+    }
+
+    fn is_root(&self) -> bool {
+        self.depth == 0
+    }
+
+    fn is_first(&self) -> bool {
+        self.bits == 0
+    }
+
+    /// Element ids live in one flat namespace per window, so the path is packed
+    /// above the per-leaf index.
+    fn pack(&self, index: usize) -> usize {
+        (self.bits as usize) << 8 | index.min(255)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+impl Direction {
+    fn axis(self) -> Axis {
+        match self {
+            Direction::Left | Direction::Right => Axis::Horizontal,
+            Direction::Up | Direction::Down => Axis::Vertical,
+        }
+    }
+
+    fn forward(self) -> bool {
+        matches!(self, Direction::Right | Direction::Down)
+    }
 }
 
 struct Tab {
@@ -34,23 +149,175 @@ struct Tab {
     _subscription: Subscription,
 }
 
-pub struct Pane {
+struct Leaf {
     tabs: Vec<Tab>,
     active: usize,
+}
+
+struct Split {
+    axis: Axis,
+    a: Box<PaneNode>,
+    b: Box<PaneNode>,
+    fraction: f32,
+}
+
+enum PaneNode {
+    Leaf(Leaf),
+    Split(Split),
+}
+
+impl PaneNode {
+    fn empty() -> Self {
+        PaneNode::Leaf(Leaf {
+            tabs: Vec::new(),
+            active: 0,
+        })
+    }
+}
+
+struct DividerDrag {
+    path: NodePath,
+}
+
+struct DividerPreview;
+
+impl Render for DividerPreview {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div().size(px(0.))
+    }
+}
+
+pub struct Pane {
+    root: PaneNode,
+    focused: NodePath,
+    /// Body bounds of every leaf, recorded by the last paint.
+    leaf_bounds: Vec<(NodePath, Bounds<Pixels>)>,
     window_title: String,
 }
 
 impl Pane {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
-            tabs: Vec::new(),
-            active: 0,
+            root: PaneNode::empty(),
+            focused: NodePath::root(),
+            leaf_bounds: Vec::new(),
             window_title: String::new(),
         };
         let command = std::env::var("TARS_COMMAND").ok();
         this.push_tab(None, command, window, cx);
         this.spawn_debug_tabs(window, cx);
+        this.spawn_debug_splits(window, cx);
+        this.spawn_debug_focus(window, cx);
+        this.spawn_debug_keys(window, cx);
         this
+    }
+
+    fn node_at(&self, path: NodePath) -> Option<&PaneNode> {
+        let mut node = &self.root;
+        for depth in 0..path.depth {
+            let PaneNode::Split(split) = node else {
+                return None;
+            };
+            node = match path.side_at(depth) {
+                Side::A => &split.a,
+                Side::B => &split.b,
+            };
+        }
+        Some(node)
+    }
+
+    fn node_at_mut(&mut self, path: NodePath) -> Option<&mut PaneNode> {
+        let mut node = &mut self.root;
+        for depth in 0..path.depth {
+            let PaneNode::Split(split) = node else {
+                return None;
+            };
+            node = match path.side_at(depth) {
+                Side::A => &mut split.a,
+                Side::B => &mut split.b,
+            };
+        }
+        Some(node)
+    }
+
+    fn leaf(&self, path: NodePath) -> Option<&Leaf> {
+        match self.node_at(path)? {
+            PaneNode::Leaf(leaf) => Some(leaf),
+            PaneNode::Split(_) => None,
+        }
+    }
+
+    fn leaf_mut(&mut self, path: NodePath) -> Option<&mut Leaf> {
+        match self.node_at_mut(path)? {
+            PaneNode::Leaf(leaf) => Some(leaf),
+            PaneNode::Split(_) => None,
+        }
+    }
+
+    /// Follows `path` as far as it still resolves, then descends into the first
+    /// leaf so the result always points at a leaf in the current tree.
+    fn clamp_focus(&self, path: NodePath) -> NodePath {
+        let mut node = &self.root;
+        let mut result = NodePath::root();
+        let mut depth = 0;
+        while let PaneNode::Split(split) = node {
+            let side = if depth < path.depth {
+                path.side_at(depth)
+            } else {
+                Side::A
+            };
+            node = match side {
+                Side::A => &split.a,
+                Side::B => &split.b,
+            };
+            result = result.child(side);
+            depth += 1;
+        }
+        result
+    }
+
+    fn find_focused(
+        &self,
+        node: &PaneNode,
+        path: NodePath,
+        handle: &FocusHandle,
+        cx: &App,
+    ) -> Option<NodePath> {
+        match node {
+            PaneNode::Leaf(leaf) => leaf
+                .tabs
+                .iter()
+                .any(|tab| tab.view.read(cx).focus_handle(cx) == *handle)
+                .then_some(path),
+            PaneNode::Split(split) => self
+                .find_focused(&split.a, path.child(Side::A), handle, cx)
+                .or_else(|| self.find_focused(&split.b, path.child(Side::B), handle, cx)),
+        }
+    }
+
+    /// The leaf holding keyboard focus, falling back to the last leaf we activated.
+    fn focused_path(&self, window: &Window, cx: &App) -> NodePath {
+        window
+            .focused(cx)
+            .and_then(|handle| self.find_focused(&self.root, NodePath::root(), &handle, cx))
+            .unwrap_or_else(|| self.clamp_focus(self.focused))
+    }
+
+    fn has_tabs(&self) -> bool {
+        node_has_tabs(&self.root)
+    }
+
+    fn focus_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let path = self.clamp_focus(self.focused);
+        self.focused = path;
+        let handle = self
+            .leaf(path)
+            .and_then(|leaf| leaf.tabs.get(leaf.active))
+            .map(|tab| tab.view.read(cx).focus_handle(cx));
+        if let Some(handle) = handle {
+            window.focus(&handle, cx);
+        }
+        cx.notify();
     }
 
     fn push_tab(
@@ -62,71 +329,277 @@ impl Pane {
     ) {
         let view = crate::terminal::open_terminal(working_directory, command, window, cx);
         let subscription = cx.observe(&view, |_, _, cx| cx.notify());
-        self.tabs.push(Tab {
+        let path = self.clamp_focus(self.focused);
+        let Some(leaf) = self.leaf_mut(path) else {
+            return;
+        };
+        leaf.tabs.push(Tab {
             view,
             _subscription: subscription,
         });
-        let index = self.tabs.len() - 1;
-        self.activate(index, window, cx);
+        let index = leaf.tabs.len() - 1;
+        self.activate_tab(path, index, window, cx);
     }
 
     fn new_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let working_directory = self.active_working_directory(cx);
+        self.focused = self.focused_path(window, cx);
+        let working_directory = self.active_working_directory(self.focused, cx);
         self.push_tab(working_directory, None, window, cx);
     }
 
-    fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if index >= self.tabs.len() {
-            return;
-        }
-        self.tabs.remove(index);
-        if self.tabs.is_empty() {
-            crate::stats::report();
-            cx.quit();
-            return;
-        }
-        self.activate(index.saturating_sub(1), window, cx);
-    }
-
-    fn next_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tabs.len() < 2 {
-            return;
-        }
-        self.activate((self.active + 1) % self.tabs.len(), window, cx);
-    }
-
-    fn prev_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tabs.len() < 2 {
-            return;
-        }
-        let last = self.tabs.len() - 1;
-        self.activate((self.active + last) % self.tabs.len(), window, cx);
-    }
-
-    fn activate(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if index >= self.tabs.len() {
-            return;
-        }
-        self.active = index;
-        let focus_handle = self.tabs[index].view.read(cx).focus_handle(cx);
-        window.focus(&focus_handle, cx);
+    fn activate_tab(
+        &mut self,
+        path: NodePath,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let handle = {
+            let Some(leaf) = self.leaf_mut(path) else {
+                return;
+            };
+            if index >= leaf.tabs.len() {
+                return;
+            }
+            leaf.active = index;
+            leaf.tabs[index].view.read(cx).focus_handle(cx)
+        };
+        self.focused = path;
+        window.focus(&handle, cx);
         cx.notify();
     }
 
-    fn active_working_directory(&self, cx: &App) -> Option<PathBuf> {
-        let view = self.tabs.get(self.active)?.view.read(cx);
+    fn next_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let path = self.focused_path(window, cx);
+        let Some(leaf) = self.leaf(path) else {
+            return;
+        };
+        if leaf.tabs.len() < 2 {
+            return;
+        }
+        let index = (leaf.active + 1) % leaf.tabs.len();
+        self.activate_tab(path, index, window, cx);
+    }
+
+    fn prev_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let path = self.focused_path(window, cx);
+        let Some(leaf) = self.leaf(path) else {
+            return;
+        };
+        if leaf.tabs.len() < 2 {
+            return;
+        }
+        let index = (leaf.active + leaf.tabs.len() - 1) % leaf.tabs.len();
+        self.activate_tab(path, index, window, cx);
+    }
+
+    fn close_focused_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let path = self.focused_path(window, cx);
+        let index = self.leaf(path).map(|leaf| leaf.active).unwrap_or(0);
+        self.close_tab(path, index, window, cx);
+    }
+
+    fn close_tab(
+        &mut self,
+        path: NodePath,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let next_active = {
+            let Some(leaf) = self.leaf_mut(path) else {
+                return;
+            };
+            if index >= leaf.tabs.len() {
+                return;
+            }
+            leaf.tabs.remove(index);
+            if leaf.tabs.is_empty() {
+                None
+            } else {
+                leaf.active = index.saturating_sub(1).min(leaf.tabs.len() - 1);
+                Some(leaf.active)
+            }
+        };
+
+        match next_active {
+            Some(active) => self.activate_tab(path, active, window, cx),
+            None => {
+                self.drop_leaf(path);
+                if !self.has_tabs() {
+                    crate::stats::report();
+                    cx.quit();
+                    return;
+                }
+                self.focus_active_tab(window, cx);
+            }
+        }
+    }
+
+    /// Removes an empty leaf and puts its sibling where their parent stood.
+    fn drop_leaf(&mut self, path: NodePath) {
+        if path.is_root() {
+            self.root = PaneNode::empty();
+            self.focused = NodePath::root();
+            return;
+        }
+
+        let parent = path.parent();
+        let survivor = {
+            let Some(PaneNode::Split(split)) = self.node_at_mut(parent) else {
+                return;
+            };
+            match path.last_side() {
+                Side::A => std::mem::replace(&mut split.b, Box::new(PaneNode::empty())),
+                Side::B => std::mem::replace(&mut split.a, Box::new(PaneNode::empty())),
+            }
+        };
+
+        let Some(slot) = self.node_at_mut(parent) else {
+            return;
+        };
+        *slot = *survivor;
+        self.focused = self.clamp_focus(parent);
+    }
+
+    fn split(&mut self, axis: Axis, window: &mut Window, cx: &mut Context<Self>) {
+        let path = self.focused_path(window, cx);
+        if path.depth >= MAX_SPLIT_DEPTH {
+            return;
+        }
+        let working_directory = self.active_working_directory(path, cx);
+        let view = crate::terminal::open_terminal(working_directory, None, window, cx);
+        let subscription = cx.observe(&view, |_, _, cx| cx.notify());
+        let new_leaf = PaneNode::Leaf(Leaf {
+            tabs: vec![Tab {
+                view,
+                _subscription: subscription,
+            }],
+            active: 0,
+        });
+
+        let Some(slot) = self.node_at_mut(path) else {
+            return;
+        };
+        let old = std::mem::replace(slot, PaneNode::empty());
+        *slot = PaneNode::Split(Split {
+            axis,
+            a: Box::new(old),
+            b: Box::new(new_leaf),
+            fraction: 0.5,
+        });
+
+        self.focused = path.child(Side::B);
+        self.focus_active_tab(window, cx);
+    }
+
+    fn move_focus(&mut self, direction: Direction, window: &mut Window, cx: &mut Context<Self>) {
+        let current = self.focused_path(window, cx);
+        let next = self.nearest_leaf(current, direction).unwrap_or_else(|| {
+            leaf_in_direction(&self.root, NodePath::root(), current, direction).unwrap_or(current)
+        });
+        if next == current {
+            return;
+        }
+        self.focused = next;
+        self.focus_active_tab(window, cx);
+    }
+
+    /// Nearest leaf in `direction`, judged on the painted bounds: smallest gap
+    /// along the direction, then the closest center across it.
+    fn nearest_leaf(&self, current: NodePath, direction: Direction) -> Option<NodePath> {
+        let origin = self
+            .leaf_bounds
+            .iter()
+            .find(|(path, _)| *path == current)?
+            .1;
+        let mut best: Option<(f32, f32, NodePath)> = None;
+        for (path, bounds) in &self.leaf_bounds {
+            if *path == current {
+                continue;
+            }
+            let (gap, cross) = match direction {
+                Direction::Left => (
+                    f32::from(origin.left() - bounds.right()),
+                    (f32::from(bounds.center().y) - f32::from(origin.center().y)).abs(),
+                ),
+                Direction::Right => (
+                    f32::from(bounds.left() - origin.right()),
+                    (f32::from(bounds.center().y) - f32::from(origin.center().y)).abs(),
+                ),
+                Direction::Up => (
+                    f32::from(origin.top() - bounds.bottom()),
+                    (f32::from(bounds.center().x) - f32::from(origin.center().x)).abs(),
+                ),
+                Direction::Down => (
+                    f32::from(bounds.top() - origin.bottom()),
+                    (f32::from(bounds.center().x) - f32::from(origin.center().x)).abs(),
+                ),
+            };
+            // A hair of tolerance for divider rounding; anything more is not in that direction.
+            if gap < -1.0 {
+                continue;
+            }
+            let better =
+                best.is_none_or(|(best_gap, best_cross, _)| (gap, cross) < (best_gap, best_cross));
+            if better {
+                best = Some((gap, cross, *path));
+            }
+        }
+        best.map(|(_, _, path)| path)
+    }
+
+    fn resize(
+        &mut self,
+        path: NodePath,
+        axis: Axis,
+        event: &DragMoveEvent<DividerDrag>,
+        cx: &mut Context<Self>,
+    ) {
+        if event.drag(cx).path != path {
+            return;
+        }
+        let available = event.bounds.size.along(axis) - px(DIVIDER_SIZE);
+        if available <= px(0.) {
+            return;
+        }
+        let min_px = if axis == Axis::Horizontal {
+            MIN_PANE_WIDTH
+        } else {
+            MIN_PANE_HEIGHT
+        };
+        let min = (px(min_px) / available).min(0.45);
+        let offset = event.event.position.along(axis) - event.bounds.origin.along(axis);
+        let fraction = (offset / available).clamp(min, 1.0 - min);
+
+        let Some(PaneNode::Split(split)) = self.node_at_mut(path) else {
+            return;
+        };
+        cx.stop_propagation();
+        if (split.fraction - fraction).abs() < 0.001 {
+            return;
+        }
+        split.fraction = fraction;
+        cx.notify();
+    }
+
+    fn active_working_directory(&self, path: NodePath, cx: &App) -> Option<PathBuf> {
+        let leaf = self.leaf(path)?;
+        let view = leaf.tabs.get(leaf.active)?.view.read(cx);
         view.terminal.as_ref()?.read(cx).working_directory()
     }
 
     fn sync_window_title(&mut self, window: &mut Window, cx: &App) {
-        let Some(tab) = self.tabs.get(self.active) else {
-            return;
-        };
-        let title = tab.view.read(cx).title();
+        let path = self.focused_path(window, cx);
+        let title = self
+            .leaf(path)
+            .and_then(|leaf| leaf.tabs.get(leaf.active))
+            .map(|tab| tab.view.read(cx).title().to_string())
+            .unwrap_or_default();
         let title = if title.is_empty() {
             "TARS Terminal".to_string()
         } else {
-            title.to_string()
+            title
         };
         if title != self.window_title {
             window.set_window_title(&title);
@@ -152,116 +625,359 @@ impl Pane {
         })
         .detach();
     }
+
+    fn spawn_debug_splits(&self, window: &Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |pane, cx| {
+            let Ok(requested) = std::env::var("TARS_SPLITS") else {
+                return;
+            };
+            cx.background_executor().timer(Duration::from_secs(2)).await;
+            if std::env::var("TARS_TABS").is_ok() {
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+            }
+            for step in requested.chars() {
+                let axis = match step {
+                    'r' => Axis::Horizontal,
+                    'd' => Axis::Vertical,
+                    _ => continue,
+                };
+                let split = pane.update_in(cx, |pane, window, cx| pane.split(axis, window, cx));
+                if split.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn spawn_debug_keys(&self, window: &Window, cx: &mut Context<Self>) {
+        let Ok(requested) = std::env::var("TARS_KEYS_SEQ") else {
+            return;
+        };
+        let keys: Vec<Keystroke> = requested
+            .split(',')
+            .filter_map(|source| Keystroke::parse(source.trim().to_string().leak()).ok())
+            .collect();
+        cx.spawn_in(window, async move |_pane, cx| {
+            cx.background_executor().timer(Duration::from_secs(2)).await;
+            for key in keys {
+                cx.background_executor()
+                    .timer(Duration::from_millis(300))
+                    .await;
+                // The key must be dispatched without holding this entity, the
+                // action handlers update the pane themselves.
+                if cx
+                    .update(|window, cx| window.dispatch_keystroke(key, cx))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn spawn_debug_focus(&self, window: &Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |pane, cx| {
+            let Ok(requested) = std::env::var("TARS_FOCUS") else {
+                return;
+            };
+            cx.background_executor().timer(Duration::from_secs(3)).await;
+            for step in requested.split(',') {
+                let direction = match step.trim() {
+                    "left" => Direction::Left,
+                    "right" => Direction::Right,
+                    "up" => Direction::Up,
+                    "down" => Direction::Down,
+                    _ => continue,
+                };
+                let moved = pane.update_in(cx, |pane, window, cx| {
+                    pane.move_focus(direction, window, cx)
+                });
+                if moved.is_err() {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(Duration::from_millis(500))
+                    .await;
+            }
+        })
+        .detach();
+    }
+}
+
+fn node_has_tabs(node: &PaneNode) -> bool {
+    match node {
+        PaneNode::Leaf(leaf) => !leaf.tabs.is_empty(),
+        PaneNode::Split(split) => node_has_tabs(&split.a) || node_has_tabs(&split.b),
+    }
+}
+
+fn leaf_in_direction(
+    node: &PaneNode,
+    path: NodePath,
+    target: NodePath,
+    direction: Direction,
+) -> Option<NodePath> {
+    let PaneNode::Split(split) = node else {
+        return None;
+    };
+    let side = target.side_at(path.depth);
+    let (near, near_side, far, far_side) = match side {
+        Side::A => (&split.a, Side::A, &split.b, Side::B),
+        Side::B => (&split.b, Side::B, &split.a, Side::A),
+    };
+
+    if let Some(found) = leaf_in_direction(near, path.child(near_side), target, direction) {
+        return Some(found);
+    }
+
+    if split.axis == direction.axis() && (side == Side::A) == direction.forward() {
+        let prefer = if direction.forward() {
+            Side::A
+        } else {
+            Side::B
+        };
+        return Some(edge_leaf(far, path.child(far_side), prefer));
+    }
+
+    None
+}
+
+fn edge_leaf(node: &PaneNode, path: NodePath, prefer: Side) -> NodePath {
+    let mut node = node;
+    let mut path = path;
+    while let PaneNode::Split(split) = node {
+        let (child, side) = match prefer {
+            Side::A => (&split.a, Side::A),
+            Side::B => (&split.b, Side::B),
+        };
+        path = path.child(side);
+        node = child;
+    }
+    path
+}
+
+fn render_node(
+    node: &PaneNode,
+    path: NodePath,
+    focused: NodePath,
+    cx: &mut Context<Pane>,
+) -> AnyElement {
+    match node {
+        PaneNode::Leaf(leaf) => render_leaf(leaf, path, path == focused, cx),
+        PaneNode::Split(split) => {
+            let axis = split.axis;
+            let fraction = split.fraction.clamp(0.05, 0.95);
+            let first = render_node(&split.a, path.child(Side::A), focused, cx);
+            let second = render_node(&split.b, path.child(Side::B), focused, cx);
+
+            div()
+                .id(("pane-split", path.bits))
+                .size_full()
+                .flex()
+                .when(axis == Axis::Horizontal, |this| this.flex_row())
+                .when(axis == Axis::Vertical, |this| this.flex_col())
+                .on_drag_move::<DividerDrag>(cx.listener(
+                    move |pane, event: &DragMoveEvent<DividerDrag>, _window, cx| {
+                        pane.resize(path, axis, event, cx);
+                    },
+                ))
+                .child(render_slot(first, fraction, axis))
+                .child(render_divider(path, axis, cx.theme().colors().border))
+                .child(render_slot(second, 1.0 - fraction, axis))
+                .into_any_element()
+        }
+    }
+}
+
+fn render_slot(child: AnyElement, grow: f32, axis: Axis) -> AnyElement {
+    div()
+        .flex()
+        .flex_basis(px(0.))
+        .flex_grow(grow)
+        .flex_shrink_0()
+        .min_w(px(0.))
+        .min_h(px(0.))
+        .overflow_hidden()
+        .when(axis == Axis::Horizontal, |this| this.h_full())
+        .when(axis == Axis::Vertical, |this| this.w_full())
+        .child(child)
+        .into_any_element()
+}
+
+fn render_divider(path: NodePath, axis: Axis, color: Hsla) -> AnyElement {
+    let line = div()
+        .bg(color)
+        .when(axis == Axis::Horizontal, |this| this.w(px(1.)).h_full())
+        .when(axis == Axis::Vertical, |this| this.h(px(1.)).w_full());
+
+    div()
+        .id(("pane-divider", path.bits))
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_none()
+        .when(axis == Axis::Horizontal, |this| {
+            this.w(px(DIVIDER_SIZE)).h_full().cursor_ew_resize()
+        })
+        .when(axis == Axis::Vertical, |this| {
+            this.h(px(DIVIDER_SIZE)).w_full().cursor_ns_resize()
+        })
+        .on_drag(DividerDrag { path }, |_, _, _, cx| {
+            cx.new(|_| DividerPreview)
+        })
+        .child(line)
+        .into_any_element()
+}
+
+fn render_leaf(
+    leaf: &Leaf,
+    path: NodePath,
+    is_focused: bool,
+    cx: &mut Context<Pane>,
+) -> AnyElement {
+    let pane = cx.entity().downgrade();
+    let Some(tab) = leaf.tabs.get(leaf.active) else {
+        return div().size_full().into_any_element();
+    };
+    let colors = cx.theme().colors();
+
+    let mut strip = div()
+        .id(("tab-strip", path.bits))
+        .h(px(TITLE_BAR_HEIGHT))
+        .w_full()
+        .flex()
+        .items_center()
+        .overflow_hidden()
+        .when(path.is_first(), |this| this.pl(px(TRAFFIC_LIGHT_PADDING)))
+        .gap(px(1.))
+        .bg(colors.title_bar_background)
+        .text_sm();
+
+    for (index, tab) in leaf.tabs.iter().enumerate() {
+        let view = tab.view.read(cx);
+        let mut label = match view.title() {
+            "" => "Shell".to_string(),
+            title => title.to_string(),
+        };
+        if view.has_exited() {
+            label.push_str(" [exited]");
+        }
+        let is_active = is_focused && index == leaf.active;
+
+        let close = is_active.then(|| {
+            div()
+                .id(("close-tab", path.pack(index)))
+                .flex()
+                .items_center()
+                .justify_center()
+                .flex_shrink_0()
+                .size(px(14.))
+                .rounded_sm()
+                .cursor_pointer()
+                .hover(|style| style.bg(colors.element_hover))
+                .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
+                    pane.close_tab(path, index, window, cx);
+                }))
+                .child("x")
+        });
+
+        strip = strip.child(
+            div()
+                .id(("tab", path.pack(index)))
+                .h_full()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .px(px(8.))
+                .flex_1()
+                .min_w(px(TAB_MIN_WIDTH))
+                .max_w(px(TAB_MAX_WIDTH))
+                .overflow_hidden()
+                .rounded_sm()
+                .bg(if is_active {
+                    colors.tab_active_background
+                } else {
+                    colors.tab_inactive_background
+                })
+                .text_color(if is_active {
+                    colors.text
+                } else {
+                    colors.text_muted
+                })
+                .when(!is_active, |tab| {
+                    tab.cursor_pointer()
+                        .hover(|style| style.bg(colors.element_hover))
+                })
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |pane, _: &MouseDownEvent, window, cx| {
+                        pane.activate_tab(path, index, window, cx);
+                    }),
+                )
+                .child(div().flex_1().min_w(px(0.)).truncate().child(label))
+                .children(close),
+        );
+    }
+
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .on_children_prepainted(move |children, _, cx| {
+            if let Some(body) = children.get(1) {
+                pane.update(cx, |pane, _| pane.leaf_bounds.push((path, *body)))
+                    .ok();
+            }
+        })
+        .child(strip)
+        .child(
+            div()
+                .flex_1()
+                .w_full()
+                .overflow_hidden()
+                .child(tab.view.clone()),
+        )
+        .into_any_element()
 }
 
 impl Render for Pane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = cx.theme().colors();
-
-        if self.tabs.is_empty() {
-            return div().size_full();
-        }
-
         self.sync_window_title(window, cx);
-        let active = self.active.min(self.tabs.len() - 1);
-
-        let mut strip = div()
-            .id("tab-strip")
-            .h(px(TITLE_BAR_HEIGHT))
-            .w_full()
-            .flex()
-            .items_center()
-            .overflow_hidden()
-            .pl(px(TRAFFIC_LIGHT_PADDING))
-            .gap(px(1.))
-            .bg(colors.title_bar_background)
-            .text_sm();
-
-        for (index, tab) in self.tabs.iter().enumerate() {
-            let view = tab.view.read(cx);
-            let mut label = match view.title() {
-                "" => "Shell".to_string(),
-                title => title.to_string(),
-            };
-            if view.has_exited() {
-                label.push_str(" [exited]");
-            }
-            let is_active = index == active;
-
-            let close = is_active.then(|| {
-                div()
-                    .id(("close-tab", index))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .flex_shrink_0()
-                    .size(px(14.))
-                    .rounded_sm()
-                    .cursor_pointer()
-                    .hover(|style| style.bg(colors.element_hover))
-                    .on_click(cx.listener(move |pane, _: &ClickEvent, window, cx| {
-                        pane.close_tab(index, window, cx);
-                    }))
-                    .child("x")
-            });
-
-            strip = strip.child(
-                div()
-                    .id(("tab", index))
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .px(px(8.))
-                    .flex_1()
-                    .min_w(px(TAB_MIN_WIDTH))
-                    .max_w(px(TAB_MAX_WIDTH))
-                    .overflow_hidden()
-                    .rounded_sm()
-                    .bg(if is_active {
-                        colors.tab_active_background
-                    } else {
-                        colors.tab_inactive_background
-                    })
-                    .text_color(if is_active {
-                        colors.text
-                    } else {
-                        colors.text_muted
-                    })
-                    .when(!is_active, |tab| {
-                        tab.cursor_pointer()
-                            .hover(|style| style.bg(colors.element_hover))
-                    })
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |pane, _: &MouseDownEvent, window, cx| {
-                            pane.activate(index, window, cx);
-                        }),
-                    )
-                    .child(div().flex_1().min_w(px(0.)).truncate().child(label))
-                    .children(close),
-            );
-        }
+        self.leaf_bounds.clear();
+        let focused = self.focused_path(window, cx);
+        let root = render_node(&self.root, NodePath::root(), focused, cx);
 
         div()
             .size_full()
-            .flex()
-            .flex_col()
             .on_action(cx.listener(|pane, _: &NewTab, window, cx| pane.new_tab(window, cx)))
             .on_action(
-                cx.listener(|pane, _: &CloseTab, window, cx| {
-                    pane.close_tab(pane.active, window, cx)
-                }),
+                cx.listener(|pane, _: &CloseTab, window, cx| pane.close_focused_tab(window, cx)),
             )
             .on_action(cx.listener(|pane, _: &NextTab, window, cx| pane.next_tab(window, cx)))
             .on_action(cx.listener(|pane, _: &PreviousTab, window, cx| pane.prev_tab(window, cx)))
-            .child(strip)
-            .child(
-                div()
-                    .flex_1()
-                    .w_full()
-                    .overflow_hidden()
-                    .child(self.tabs[active].view.clone()),
+            .on_action(cx.listener(|pane, _: &SplitRight, window, cx| {
+                pane.split(Axis::Horizontal, window, cx)
+            }))
+            .on_action(
+                cx.listener(|pane, _: &SplitDown, window, cx| {
+                    pane.split(Axis::Vertical, window, cx)
+                }),
             )
+            .on_action(cx.listener(|pane, _: &MoveFocusLeft, window, cx| {
+                pane.move_focus(Direction::Left, window, cx)
+            }))
+            .on_action(cx.listener(|pane, _: &MoveFocusRight, window, cx| {
+                pane.move_focus(Direction::Right, window, cx)
+            }))
+            .on_action(cx.listener(|pane, _: &MoveFocusUp, window, cx| {
+                pane.move_focus(Direction::Up, window, cx)
+            }))
+            .on_action(cx.listener(|pane, _: &MoveFocusDown, window, cx| {
+                pane.move_focus(Direction::Down, window, cx)
+            }))
+            .child(root)
     }
 }
