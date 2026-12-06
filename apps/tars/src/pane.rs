@@ -26,9 +26,43 @@ actions!(
         MoveFocusLeft,
         MoveFocusRight,
         MoveFocusUp,
-        MoveFocusDown
+        MoveFocusDown,
+        SelectTab1,
+        SelectTab2,
+        SelectTab3,
+        SelectTab4,
+        SelectTab5,
+        SelectTab6,
+        SelectTab7,
+        SelectTab8,
+        SelectTab9
     ]
 );
+
+/// A tab carried by the pointer while it is being reordered.
+struct TabDrag {
+    path: NodePath,
+    index: usize,
+    label: String,
+}
+
+struct TabPreview(String);
+
+impl Render for TabPreview {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.theme().colors();
+        div()
+            .px(px(8.))
+            .py(px(3.))
+            .border_1()
+            .border_color(colors.border)
+            .rounded_sm()
+            .bg(colors.tab_active_background)
+            .text_sm()
+            .text_color(colors.text)
+            .child(self.0.clone())
+    }
+}
 
 const TITLE_BAR_HEIGHT: f32 = 32.;
 const TRAFFIC_LIGHT_PADDING: f32 = 84.;
@@ -61,6 +95,15 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-alt-right", MoveFocusRight, None),
         KeyBinding::new("cmd-alt-up", MoveFocusUp, None),
         KeyBinding::new("cmd-alt-down", MoveFocusDown, None),
+        KeyBinding::new("cmd-1", SelectTab1, None),
+        KeyBinding::new("cmd-2", SelectTab2, None),
+        KeyBinding::new("cmd-3", SelectTab3, None),
+        KeyBinding::new("cmd-4", SelectTab4, None),
+        KeyBinding::new("cmd-5", SelectTab5, None),
+        KeyBinding::new("cmd-6", SelectTab6, None),
+        KeyBinding::new("cmd-7", SelectTab7, None),
+        KeyBinding::new("cmd-8", SelectTab8, None),
+        KeyBinding::new("cmd-9", SelectTab9, None),
     ]);
 }
 
@@ -156,7 +199,21 @@ impl Direction {
 
 struct Tab {
     view: Entity<TerminalView>,
-    _subscription: Subscription,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl Tab {
+    fn new(view: Entity<TerminalView>, window: &mut Window, cx: &mut Context<Pane>) -> Self {
+        // Every view change repaints the tab label; a shell that exited closes the tab.
+        let repaint = cx.observe(&view, |_, _, cx| cx.notify());
+        let exited = cx.subscribe_in(&view, window, |pane, view, _, window, cx| {
+            pane.close_exited_tab(view.clone(), window, cx)
+        });
+        Self {
+            view,
+            _subscriptions: vec![repaint, exited],
+        }
+    }
 }
 
 struct Leaf {
@@ -415,15 +472,12 @@ impl Pane {
         cx: &mut Context<Self>,
     ) {
         let view = crate::terminal::open_terminal(working_directory, command, window, cx);
-        let subscription = cx.observe(&view, |_, _, cx| cx.notify());
+        let tab = Tab::new(view, window, cx);
         let path = self.clamp_focus(self.focused);
         let Some(leaf) = self.leaf_mut(path) else {
             return;
         };
-        leaf.tabs.push(Tab {
-            view,
-            _subscription: subscription,
-        });
+        leaf.tabs.push(tab);
         let index = leaf.tabs.len() - 1;
         self.activate_tab(path, index, window, cx);
     }
@@ -455,6 +509,101 @@ impl Pane {
         window.focus(&handle, cx);
         self.schedule_session_save(window, cx);
         cx.notify();
+    }
+
+    /// A shell that exited takes its tab with it, and the window when it held
+    /// the last tab.
+    fn close_exited_tab(
+        &mut self,
+        view: Entity<TerminalView>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !view.read(cx).has_exited() {
+            return;
+        }
+        let Some(path) = self.leaf_of(&view, &self.root, NodePath::root()) else {
+            return;
+        };
+        let index = self
+            .leaf(path)
+            .and_then(|leaf| leaf.tabs.iter().position(|tab| tab.view == view))
+            .unwrap_or(0);
+        self.close_tab(path, index, window, cx);
+    }
+
+    /// Numbers follow the tab order in the focused pane, starting at 1.
+    fn select_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let path = self.focused_path(window, cx);
+        self.activate_tab(path, index, window, cx);
+    }
+
+    /// Puts the dragged tab where the tab under the pointer sits.
+    fn drop_tab(
+        &mut self,
+        drag: &TabDrag,
+        to_path: NodePath,
+        to_index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tab) = self
+            .leaf(drag.path)
+            .and_then(|leaf| leaf.tabs.get(drag.index))
+        else {
+            return;
+        };
+        let view = tab.view.clone();
+        let Some(target) = self.leaf(to_path) else {
+            return;
+        };
+        let to_len = target.tabs.len();
+
+        let source = self.leaf_mut(drag.path).unwrap();
+        let tab = source.tabs.remove(drag.index);
+        source.active = source.active.min(source.tabs.len().saturating_sub(1));
+        let source_empty = source.tabs.is_empty();
+        // Taking the tab out first shifts the tabs behind it one slot left.
+        let index = if drag.path == to_path && drag.index < to_index {
+            to_index - 1
+        } else {
+            to_index
+        }
+        .min(if drag.path == to_path {
+            to_len - 1
+        } else {
+            to_len
+        });
+        let leaf = self.leaf_mut(to_path).unwrap();
+        leaf.tabs.insert(index, tab);
+        leaf.active = index;
+        if drag.path != to_path && source_empty {
+            // Removing an empty leaf reshapes the tree, so the moved tab is
+            // looked up again instead of trusting the old paths.
+            self.drop_leaf(drag.path);
+        }
+        let path = self
+            .leaf_of(&view, &self.root, NodePath::root())
+            .unwrap_or(to_path);
+        self.activate_tab(path, index, window, cx);
+    }
+
+    fn leaf_of(
+        &self,
+        view: &Entity<TerminalView>,
+        node: &PaneNode,
+        path: NodePath,
+    ) -> Option<NodePath> {
+        match node {
+            PaneNode::Leaf(leaf) => leaf
+                .tabs
+                .iter()
+                .any(|tab| &tab.view == view)
+                .then_some(path),
+            PaneNode::Split(split) => self
+                .leaf_of(view, &split.a, path.child(Side::A))
+                .or_else(|| self.leaf_of(view, &split.b, path.child(Side::B))),
+        }
     }
 
     fn next_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -570,12 +719,9 @@ impl Pane {
         }
         let working_directory = self.active_working_directory(path, cx);
         let view = crate::terminal::open_terminal(working_directory, None, window, cx);
-        let subscription = cx.observe(&view, |_, _, cx| cx.notify());
+        let tab = Tab::new(view, window, cx);
         let new_leaf = PaneNode::Leaf(Leaf {
-            tabs: vec![Tab {
-                view,
-                _subscription: subscription,
-            }],
+            tabs: vec![tab],
             active: 0,
         });
 
@@ -866,19 +1012,11 @@ fn build_node(
                 let directory = existing_directory(directory);
                 let view =
                     crate::terminal::open_terminal(Some(directory), command.take(), window, cx);
-                let subscription = cx.observe(&view, |_, _, cx| cx.notify());
-                spawned.push(Tab {
-                    view,
-                    _subscription: subscription,
-                });
+                spawned.push(Tab::new(view, window, cx));
             }
             if spawned.is_empty() {
                 let view = crate::terminal::open_terminal(None, command.take(), window, cx);
-                let subscription = cx.observe(&view, |_, _, cx| cx.notify());
-                spawned.push(Tab {
-                    view,
-                    _subscription: subscription,
-                });
+                spawned.push(Tab::new(view, window, cx));
             }
             PaneNode::Leaf(Leaf {
                 active: (*active).min(spawned.len() - 1),
@@ -1137,6 +1275,17 @@ fn render_leaf(
                         pane.activate_tab(path, index, window, cx);
                     }),
                 )
+                .on_drag(
+                    TabDrag {
+                        path,
+                        index,
+                        label: label.clone(),
+                    },
+                    |drag, _, _, cx| cx.new(|_| TabPreview(drag.label.clone())),
+                )
+                .on_drop(cx.listener(move |pane, drag: &TabDrag, window, cx| {
+                    pane.drop_tab(drag, path, index, window, cx)
+                }))
                 .child(div().flex_1().min_w(px(0.)).truncate().child(label))
                 .children(close),
         );
@@ -1199,6 +1348,33 @@ impl Render for Pane {
             .on_action(cx.listener(|pane, _: &MoveFocusDown, window, cx| {
                 pane.move_focus(Direction::Down, window, cx)
             }))
+            .on_action(
+                cx.listener(|pane, _: &SelectTab1, window, cx| pane.select_tab(0, window, cx)),
+            )
+            .on_action(
+                cx.listener(|pane, _: &SelectTab2, window, cx| pane.select_tab(1, window, cx)),
+            )
+            .on_action(
+                cx.listener(|pane, _: &SelectTab3, window, cx| pane.select_tab(2, window, cx)),
+            )
+            .on_action(
+                cx.listener(|pane, _: &SelectTab4, window, cx| pane.select_tab(3, window, cx)),
+            )
+            .on_action(
+                cx.listener(|pane, _: &SelectTab5, window, cx| pane.select_tab(4, window, cx)),
+            )
+            .on_action(
+                cx.listener(|pane, _: &SelectTab6, window, cx| pane.select_tab(5, window, cx)),
+            )
+            .on_action(
+                cx.listener(|pane, _: &SelectTab7, window, cx| pane.select_tab(6, window, cx)),
+            )
+            .on_action(
+                cx.listener(|pane, _: &SelectTab8, window, cx| pane.select_tab(7, window, cx)),
+            )
+            .on_action(
+                cx.listener(|pane, _: &SelectTab9, window, cx| pane.select_tab(8, window, cx)),
+            )
             .child(root)
     }
 }

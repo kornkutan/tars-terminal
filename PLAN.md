@@ -462,6 +462,17 @@ Not done: real signing, notarization, install into `/Applications`.
 - Title bar is 32 px and tabs are square corners.
 - Terminal text starts flush with the top left corner: no left gutter, and the
   leftover under the last full row stays empty at the bottom.
+- Running indicator: while a command holds the terminal and the shell does not,
+  a 2 px blue bar slides along the top edge, left to right and back. Detected
+  from the pty foreground process group, confirmed 150 ms later; the bar timer
+  runs only while a command runs.
+- `cmd-1` to `cmd-9` select the nth tab of the focused pane.
+- Drag a tab with the mouse to reorder it in its row or drop it into another
+  split pane.
+- `exit` closes its tab. When it was the last tab the window closes, and the app
+  quits with the last window. Every tab is built through `Tab::new`.
+- New debug hooks for the above: `TARS_SEND_DELAY_MS`, `TARS_DRAG`, and
+  `TARS_DEBUG` prints running-indicator state changes. Table in `AGENTS.md`.
 - Checked on screen 2026-12-06: menus listed through System Events, Dark Theme
   applied with the check mark following, `cmd-t` opened a second tab, Close Tab
   closed it, Select All highlighted the buffer, About window rendered, right

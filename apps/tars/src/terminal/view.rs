@@ -3,7 +3,7 @@ use anyhow::Result;
 use gpui::{
     Anchor, App, Context, DismissEvent, Entity, FocusHandle, Focusable, MouseButton,
     MouseDownEvent, Pixels, Point, Render, ScrollEvent, Subscription, Task, Window, anchored,
-    deferred, div, prelude::*, px,
+    deferred, div, prelude::*, px, relative,
 };
 use settings::{Settings as _, SettingsStore, TerminalBell, TerminalBlink};
 use std::rc::Rc;
@@ -33,6 +33,11 @@ pub use search::bind_keys as bind_search_keys;
 
 const BLINK_INTERVAL: Duration = Duration::from_millis(530);
 const BLINK_PAUSE: Duration = Duration::from_millis(500);
+const RUNNING_CHECK_DELAY: Duration = Duration::from_millis(150);
+const RUNNING_CHECK_INTERVAL: Duration = Duration::from_secs(2);
+const RUNNING_BAR_PERIOD: Duration = Duration::from_millis(16);
+const RUNNING_BAR_WIDTH: f32 = 0.35;
+const RUNNING_BAR_HEIGHT: f32 = 2.;
 const SEARCH_DEBUG_DELAY: Duration = Duration::from_millis(2500);
 static LOG_KEYS: AtomicBool = AtomicBool::new(false);
 static LOG_KEYS_INIT: Once = Once::new();
@@ -54,6 +59,11 @@ pub struct HoverState {
 pub struct ImeState {
     pub marked_text: String,
 }
+
+/// The shell process is gone.
+pub struct Exited;
+
+impl gpui::EventEmitter<Exited> for TerminalView {}
 
 pub struct TerminalView {
     pub(crate) terminal: Option<Entity<Terminal>>,
@@ -78,6 +88,11 @@ pub struct TerminalView {
     search: Option<search::SearchState>,
     search_task: Option<Task<()>>,
     context_menu: Option<(Entity<ContextMenu>, Point<Pixels>, Subscription)>,
+    running: bool,
+    confirmed: bool,
+    shell_pgid: Option<u32>,
+    bar_phase: f32,
+    running_task: Option<Task<()>>,
     _subscriptions: Vec<gpui::Subscription>,
 }
 
@@ -121,6 +136,11 @@ impl TerminalView {
             search: None,
             search_task: None,
             context_menu: None,
+            running: false,
+            confirmed: false,
+            shell_pgid: None,
+            bar_phase: 0.,
+            running_task: None,
             _subscriptions: vec![focus_in, focus_out, settings],
         };
         view
@@ -196,6 +216,7 @@ impl TerminalView {
     fn handle_terminal_event(&mut self, event: &terminal::Event, cx: &mut Context<Self>) {
         match event {
             terminal::Event::TitleChanged => {
+                self.poll_running(cx);
                 if let Some(terminal) = self.terminal.clone() {
                     let title = terminal.read(cx).title(true);
                     if !title.is_empty() && title != self.window_title {
@@ -203,8 +224,14 @@ impl TerminalView {
                     }
                 }
             }
-            terminal::Event::Wakeup => stats::key_wakeup(),
-            terminal::Event::CloseTerminal => self.exited = true,
+            terminal::Event::Wakeup => {
+                stats::key_wakeup();
+                self.poll_running(cx);
+            }
+            terminal::Event::CloseTerminal => {
+                self.exited = true;
+                cx.emit(Exited);
+            }
             terminal::Event::Bell => {
                 if matches!(TerminalSettings::get_global(cx).bell, TerminalBell::System) {
                     self.pending_bell = true;
@@ -302,7 +329,8 @@ impl TerminalView {
     fn spawn_click_debug(&self, cx: &mut Context<Self>) {
         let left = std::env::var("TARS_CLICK").unwrap_or_default();
         let right = std::env::var("TARS_RIGHT_CLICK").unwrap_or_default();
-        if left.is_empty() && right.is_empty() {
+        let drag = std::env::var("TARS_DRAG").unwrap_or_default();
+        if left.is_empty() && right.is_empty() && drag.is_empty() {
             return;
         }
         let Some(window_handle) = self.window_handle else {
@@ -317,6 +345,16 @@ impl TerminalView {
                 .into_iter()
                 .map(|point| (point, MouseButton::Right)),
         );
+        {
+            // "sx,sy>tx,ty": press on the first point, release on the second.
+            if let Some((from, to)) = drag.split_once('>') {
+                let from = parse_click_points(from);
+                let to = parse_click_points(to);
+                if let (Some(from), Some(to)) = (from.first(), to.first()) {
+                    return self.spawn_drag_debug((*from, *to), window_handle, cx);
+                }
+            }
+        }
         cx.spawn(async move |_this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(2500))
@@ -333,6 +371,66 @@ impl TerminalView {
                 })
                 .ok();
             }
+        })
+        .detach();
+    }
+
+    fn spawn_drag_debug(
+        &self,
+        (from, to): ((f32, f32), (f32, f32)),
+        window_handle: gpui::AnyWindowHandle,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |_this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(2500))
+                .await;
+            cx.update_window(window_handle, |_, window, cx| {
+                let modifiers = gpui::Modifiers::default();
+                let (sx, sy) = from;
+                let (tx, ty) = to;
+                let at = |x: f32, y: f32| gpui::point(px(x), px(y));
+                let steps = 8;
+                window.dispatch_event(
+                    gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
+                        position: at(sx, sy),
+                        modifiers,
+                        pressed_button: None,
+                    }),
+                    cx,
+                );
+                window.dispatch_event(
+                    gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+                        position: at(sx, sy),
+                        modifiers,
+                        button: MouseButton::Left,
+                        click_count: 1,
+                        first_mouse: false,
+                    }),
+                    cx,
+                );
+                for step in 1..=steps {
+                    let t = step as f32 / steps as f32;
+                    window.dispatch_event(
+                        gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
+                            position: at(sx + (tx - sx) * t, sy + (ty - sy) * t),
+                            modifiers,
+                            pressed_button: Some(MouseButton::Left),
+                        }),
+                        cx,
+                    );
+                }
+                window.dispatch_event(
+                    gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
+                        position: at(tx, ty),
+                        modifiers,
+                        button: MouseButton::Left,
+                        click_count: 1,
+                    }),
+                    cx,
+                );
+            })
+            .ok();
         })
         .detach();
     }
@@ -423,8 +521,118 @@ impl TerminalView {
         if handled {
             stats::key_sent();
             cx.notify();
+            // The shell forks the command a moment after it reads the return key,
+            // so the first look often comes too early.
+            self.poll_running(cx);
+            if !self.running {
+                self.schedule_running_check(RUNNING_CHECK_DELAY, cx);
+            }
         }
         handled
+    }
+
+    /// True while a program other than the shell holds the terminal. The
+    /// foreground group of the pty is the process that spawned the shell, the
+    /// shell itself, or a job. The shell is learned the first time the
+    /// foreground moves off its parent, which happens before any command runs.
+    /// zsh leaves a finished job as the foreground group, so the group must
+    /// still have a living member.
+    fn foreground_is_job(foreground: u32, shell: &mut Option<u32>, parent: u32) -> bool {
+        if foreground == parent {
+            return false;
+        }
+        if *shell == Some(foreground) {
+            return false;
+        }
+        if shell.is_none() {
+            *shell = Some(foreground);
+            return false;
+        }
+        process_group_alive(foreground)
+    }
+
+    fn poll_running(&mut self, cx: &mut Context<Self>) {
+        let Some(terminal) = self.terminal.clone() else {
+            return;
+        };
+        let terminal = terminal.read(cx);
+        let running = match (terminal.pid(), terminal.pid_getter()) {
+            (Some(foreground), Some(getter)) => {
+                let parent = getter.fallback_pid().as_u32();
+                Self::foreground_is_job(foreground.as_u32(), &mut self.shell_pgid, parent)
+            }
+            _ => false,
+        };
+        if running == self.running {
+            return;
+        }
+        // Prompt helpers come and go in a blink; a job is one that is still
+        // there a moment later.
+        if running && !self.confirmed {
+            self.confirmed = true;
+            self.schedule_running_check(RUNNING_CHECK_DELAY, cx);
+            return;
+        }
+        if std::env::var("TARS_DEBUG").is_ok() {
+            eprintln!(
+                "[debug] running {running}, shell group {:?}",
+                self.shell_pgid
+            );
+        }
+        self.confirmed = false;
+        self.running = running;
+        if running {
+            self.schedule_running_check(RUNNING_CHECK_INTERVAL, cx);
+        } else {
+            self.running_task = None;
+        }
+        cx.notify();
+    }
+
+    /// Looks again after a delay, for a command that ends without printing a
+    /// prompt. A command found running hands over to the moving bar.
+    fn schedule_running_check(&mut self, delay: Duration, cx: &mut Context<Self>) {
+        self.running_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(delay).await;
+            let running = this
+                .update(cx, |view, cx| {
+                    view.poll_running(cx);
+                    view.running
+                })
+                .unwrap_or(false);
+            if running {
+                this.update(cx, |view, cx| view.animate_running_bar(cx))
+                    .ok();
+            }
+        }));
+    }
+
+    /// Slides the bar along the top edge while a command runs, and looks again
+    /// every couple of seconds for a command that ends quietly.
+    fn animate_running_bar(&mut self, cx: &mut Context<Self>) {
+        self.running_task = Some(cx.spawn(async move |this, cx| {
+            let mut ticks = 0u32;
+            loop {
+                cx.background_executor().timer(RUNNING_BAR_PERIOD).await;
+                let keep_going = this
+                    .update(cx, |view, cx| {
+                        if !view.running {
+                            return false;
+                        }
+                        view.bar_phase = (view.bar_phase + 0.02) % 2.;
+                        ticks += 1;
+                        if ticks.is_multiple_of(125) {
+                            view.poll_running(cx);
+                        }
+                        cx.notify();
+                        true
+                    })
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        }));
     }
 
     fn key_down(
@@ -680,13 +888,21 @@ impl Render for TerminalView {
             let waited = send.is_some() || std::env::var("TARS_RESIZE").is_ok();
             cx.spawn(async move |this, cx| {
                 if let Some(send) = send {
+                    let delay = std::env::var("TARS_SEND_DELAY_MS")
+                        .ok()
+                        .and_then(|ms| ms.parse().ok())
+                        .unwrap_or(2000);
                     cx.background_executor()
-                        .timer(std::time::Duration::from_secs(2))
+                        .timer(std::time::Duration::from_millis(delay))
                         .await;
                     this.update(cx, |view, cx| {
                         if let Some(terminal) = &view.terminal {
                             let text = send.replace("\\n", "\n").replace("\\e", "\u{1b}");
                             terminal.update(cx, |terminal, _| terminal.input(text.into_bytes()));
+                        }
+                        view.poll_running(cx);
+                        if !view.running {
+                            view.schedule_running_check(RUNNING_CHECK_DELAY, cx);
                         }
                     })
                     .ok();
@@ -852,6 +1068,19 @@ impl Render for TerminalView {
                 }),
             )
             .child(content)
+            .children(self.running.then(|| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .left(relative(
+                        (1. - (1. - self.bar_phase).abs()) * (1. + RUNNING_BAR_WIDTH)
+                            - RUNNING_BAR_WIDTH,
+                    ))
+                    .w(relative(RUNNING_BAR_WIDTH))
+                    .h(px(RUNNING_BAR_HEIGHT))
+                    .rounded_full()
+                    .bg(colors.terminal_ansi_blue)
+            }))
             .children(scrollbar)
             .children(search_bar)
             .children(self.context_menu.as_ref().map(|(menu, position, _)| {
@@ -864,6 +1093,15 @@ impl Render for TerminalView {
                 .with_priority(1)
             }))
     }
+}
+
+unsafe extern "C" {
+    fn kill(pid: i32, signal: i32) -> i32;
+}
+
+/// Signal 0 only tests whether the process group still has a member.
+fn process_group_alive(pgid: u32) -> bool {
+    unsafe { kill(-(pgid as i32), 0) == 0 }
 }
 
 fn spawn_terminal_view(

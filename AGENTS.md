@@ -126,6 +126,7 @@ are the verification path for every UI gate.
 | --- | --- |
 | `TARS_COMMAND` | run this command under `/bin/zsh -c` instead of an interactive shell |
 | `TARS_SEND` | send this text to the pty 2 s after start, `\n` for return, `\e` for escape |
+| `TARS_SEND_DELAY_MS` | delay in ms before `TARS_SEND` is sent, default 2000 |
 | `TARS_ENTER` | send a return 1 s after the other injected input |
 | `TARS_RESIZE` | shrink the window by 260x160 px, for reflow checks |
 | `TARS_SELECT_ALL`, `TARS_COPY`, `TARS_PASTE` | drive clipboard actions without a keyboard |
@@ -141,10 +142,14 @@ are the verification path for every UI gate.
 | `TARS_QUIT` | quit after this many seconds and print the stats report, for headless perf runs |
 | `TARS_CLICK` | `x,y;x,y` window points, synthetic cmd clicks 2.5 s after start, 600 ms apart |
 | `TARS_RIGHT_CLICK` | same format, synthetic right clicks that open the context menu |
+| `TARS_DRAG` | `sx,sy>tx,ty` window points, synthetic mouse drag 2.5 s after start, for tab drag reorder |
 | `TARS_NO_OPEN` | log the link target instead of opening it, so tests never launch a browser or Finder |
 | `TARS_SEARCH` | open the search bar with this query 2.5 s after start |
-| `TARS_DEBUG` | extra chatter on the clipboard and action paths |
+| `TARS_DEBUG` | extra chatter on the clipboard and action paths, prints running-indicator state changes |
 | `TARS_KEYS` | log every keystroke seen by the app |
+
+`TARS_SEND` fires once per terminal view, so in a multi-tab test every new tab
+also receives it; raise `TARS_SEND_DELAY_MS` or test with one tab.
 
 Keyboard and mouse tests from the shell use `osascript` with System Events, which
 is allowed on this machine: `set frontmost to true`, then `keystroke "v" using
