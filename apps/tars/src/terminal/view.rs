@@ -4,6 +4,9 @@ use gpui::{
     ScrollEvent, Task, Window, div, prelude::*,
 };
 use settings::{Settings as _, TerminalBell, TerminalBlink};
+use std::rc::Rc;
+use std::sync::Once;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use terminal::terminal_settings::{CursorShape as SettingsCursorShape, TerminalSettings};
 pub use terminal::{
@@ -12,11 +15,22 @@ pub use terminal::{
 };
 use theme::ActiveTheme;
 
+use crate::stats;
 use crate::terminal::element::TerminalElement;
+use crate::terminal::scrollbar::{ScrollbarState, TerminalScrollbar};
 use crate::terminal::types::{ContentMode, TerminalMode};
 
 const BLINK_INTERVAL: Duration = Duration::from_millis(530);
 const BLINK_PAUSE: Duration = Duration::from_millis(500);
+
+static LOG_KEYS: AtomicBool = AtomicBool::new(false);
+static LOG_KEYS_INIT: Once = Once::new();
+
+fn log_keys() -> bool {
+    LOG_KEYS_INIT
+        .call_once(|| LOG_KEYS.store(std::env::var("TARS_KEYS").is_ok(), Ordering::Relaxed));
+    LOG_KEYS.load(Ordering::Relaxed)
+}
 
 /// Filled in when link hovering lands. The element reads it and stays quiet
 /// while it is None.
@@ -45,11 +59,11 @@ pub struct TerminalView {
     cursor_visible: bool,
     terminal_wants_blink: bool,
     window_title: String,
-    pending_title: Option<String>,
     pending_bell: bool,
     exited: bool,
     blink_task: Option<Task<()>>,
     blink_paused_until: Option<Instant>,
+    scrollbar: Rc<ScrollbarState>,
     pub(crate) error: Option<String>,
     dumped: bool,
     window_handle: Option<gpui::AnyWindowHandle>,
@@ -84,11 +98,11 @@ impl TerminalView {
             cursor_visible: true,
             terminal_wants_blink: false,
             window_title: String::new(),
-            pending_title: None,
             pending_bell: false,
             exited: false,
             blink_task: None,
             blink_paused_until: None,
+            scrollbar: Rc::new(ScrollbarState::default()),
             error: None,
             dumped: false,
             window_handle: Some(window.window_handle()),
@@ -109,11 +123,30 @@ impl TerminalView {
         }
     }
 
+    /// True when a blink toggle would change a pixel. Alt screen, blinking off and a
+    /// terminal that asked for a solid cursor all draw the cursor anyway.
+    fn blink_changes_paint(&self, cx: &App) -> bool {
+        if self.is_alt_screen(cx) {
+            return false;
+        }
+        match TerminalSettings::get_global(cx).blinking {
+            TerminalBlink::Off => false,
+            TerminalBlink::TerminalControlled => !self.terminal_wants_blink,
+            TerminalBlink::On => true,
+        }
+    }
+
     /// Keeps the cursor solid for a moment after input, the way Zed does.
     fn pause_cursor_blinking(&mut self, cx: &mut Context<Self>) {
         self.cursor_visible = true;
         self.blink_paused_until = Some(Instant::now() + BLINK_PAUSE);
         cx.notify();
+    }
+
+    fn stop_blinking(&mut self) {
+        self.blink_task = None;
+        self.blink_paused_until = None;
+        self.cursor_visible = true;
     }
 
     fn start_blinking(&mut self, cx: &mut Context<Self>) {
@@ -125,10 +158,7 @@ impl TerminalView {
             loop {
                 cx.background_executor().timer(BLINK_INTERVAL).await;
                 let alive = this.update(cx, |view, cx| {
-                    if matches!(
-                        TerminalSettings::get_global(cx).blinking,
-                        TerminalBlink::Off
-                    ) {
+                    if !view.blink_changes_paint(cx) {
                         return;
                     }
                     if view
@@ -154,11 +184,11 @@ impl TerminalView {
                 if let Some(terminal) = self.terminal.clone() {
                     let title = terminal.read(cx).title(true);
                     if !title.is_empty() && title != self.window_title {
-                        self.window_title = title.clone();
-                        self.pending_title = Some(title);
+                        self.window_title = title;
                     }
                 }
             }
+            terminal::Event::Wakeup => stats::key_wakeup(),
             terminal::Event::CloseTerminal => self.exited = true,
             terminal::Event::Bell => {
                 if matches!(TerminalSettings::get_global(cx).bell, TerminalBell::System) {
@@ -223,6 +253,16 @@ impl TerminalView {
 
     pub fn is_read_only(&self) -> bool {
         self.read_only
+    }
+
+    /// Last title reported by the shell.
+    pub fn title(&self) -> &str {
+        &self.window_title
+    }
+
+    /// True once the shell process has exited. The last frame stays on screen.
+    pub fn has_exited(&self) -> bool {
+        self.exited
     }
 
     pub(crate) fn mouse_input_mode(&self) -> MouseInputMode {
@@ -291,6 +331,7 @@ impl TerminalView {
             terminal.try_keystroke(keystroke, TerminalSettings::get_global(cx).option_as_meta)
         });
         if handled {
+            stats::key_sent();
             cx.notify();
         }
         handled
@@ -302,6 +343,15 @@ impl TerminalView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if log_keys() {
+            eprintln!(
+                "[keys] key={:?} char={:?} modifiers={:?} prefer_character_input={}",
+                event.keystroke.key,
+                event.keystroke.key_char,
+                event.keystroke.modifiers,
+                event.prefer_character_input
+            );
+        }
         self.pause_cursor_blinking(cx);
         if event.prefer_character_input && event.keystroke.key_char.is_some() {
             return;
@@ -327,6 +377,7 @@ impl TerminalView {
     }
 
     fn focus_out(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_blinking();
         if let Some(terminal) = &self.terminal {
             terminal.update(cx, |terminal, _| {
                 if !self.read_only {
@@ -367,6 +418,10 @@ impl TerminalView {
             eprintln!("[debug] paste text = {text:?}");
         }
         if let Some(text) = text {
+            if log_keys() {
+                eprintln!("[keys] paste {} bytes", text.len());
+            }
+            stats::key_sent();
             terminal.update(cx, |terminal, _| terminal.paste(&text));
         }
     }
@@ -467,9 +522,6 @@ impl Focusable for TerminalView {
 impl Render for TerminalView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus_handle.is_focused(window);
-        if let Some(title) = self.pending_title.take() {
-            window.set_window_title(&title);
-        }
         if self.pending_bell {
             self.pending_bell = false;
             window.play_system_bell();
@@ -536,6 +588,7 @@ impl Render for TerminalView {
             .detach();
         }
 
+        let colors = cx.theme().colors();
         let content = match &self.terminal {
             Some(terminal) => TerminalElement::new(
                 terminal.clone(),
@@ -548,14 +601,26 @@ impl Render for TerminalView {
             .into_any_element(),
             None => div().size_full().into_any_element(),
         };
-
+        let scrollbar = self.terminal.as_ref().map(|terminal| {
+            let last_content = &terminal.read(cx).last_content;
+            TerminalScrollbar::new(
+                terminal.clone(),
+                cx.entity(),
+                self.scrollbar.clone(),
+                last_content.terminal_bounds.num_lines(),
+                last_content.display_offset,
+                last_content.total_lines,
+                colors.scrollbar_thumb_background,
+                colors.scrollbar_thumb_active_background,
+            )
+        });
         div()
             .id("terminal-view")
             .size_full()
             .relative()
             .track_focus(&focus_handle)
             .key_context("Terminal")
-            .bg(cx.theme().colors().terminal_background)
+            .bg(colors.terminal_background)
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::select_all))
@@ -575,6 +640,7 @@ impl Render for TerminalView {
                 }),
             )
             .child(content)
+            .children(scrollbar)
     }
 }
 

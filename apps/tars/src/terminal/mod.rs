@@ -1,4 +1,5 @@
 pub mod element;
+pub mod scrollbar;
 pub mod types;
 pub mod view;
 
