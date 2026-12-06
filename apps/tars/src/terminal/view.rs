@@ -1,7 +1,7 @@
 use anyhow::Result;
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, MouseButton, MouseDownEvent, Pixels, Render,
-    ScrollEvent, Task, Window, div, prelude::*,
+    ScrollEvent, Task, Window, div, prelude::*, px,
 };
 use settings::{Settings as _, TerminalBell, TerminalBlink};
 use std::rc::Rc;
@@ -20,9 +20,17 @@ use crate::terminal::element::TerminalElement;
 use crate::terminal::scrollbar::{ScrollbarState, TerminalScrollbar};
 use crate::terminal::types::{ContentMode, TerminalMode};
 
+// links.rs and search.rs sit next to this file, not under a view/ directory.
+#[path = "links.rs"]
+mod links;
+#[path = "search.rs"]
+mod search;
+
+pub use search::bind_keys as bind_search_keys;
+
 const BLINK_INTERVAL: Duration = Duration::from_millis(530);
 const BLINK_PAUSE: Duration = Duration::from_millis(500);
-
+const SEARCH_DEBUG_DELAY: Duration = Duration::from_millis(2500);
 static LOG_KEYS: AtomicBool = AtomicBool::new(false);
 static LOG_KEYS_INIT: Once = Once::new();
 
@@ -32,15 +40,12 @@ fn log_keys() -> bool {
     LOG_KEYS.load(Ordering::Relaxed)
 }
 
-/// Filled in when link hovering lands. The element reads it and stays quiet
-/// while it is None.
+/// The link under the pointer, set from the terminal navigation events and
+/// cleared as soon as the pointer leaves it. The element stays quiet while it
+/// is None.
 pub struct HoverState {
-    pub hovered_word: HoveredWord,
+    pub hovered_word: terminal::HoveredWord,
     pub tooltip: String,
-}
-
-pub struct HoveredWord {
-    pub id: usize,
 }
 
 pub struct ImeState {
@@ -67,6 +72,8 @@ pub struct TerminalView {
     pub(crate) error: Option<String>,
     dumped: bool,
     window_handle: Option<gpui::AnyWindowHandle>,
+    search: Option<search::SearchState>,
+    search_task: Option<Task<()>>,
     _subscriptions: Vec<gpui::Subscription>,
 }
 
@@ -106,6 +113,8 @@ impl TerminalView {
             error: None,
             dumped: false,
             window_handle: Some(window.window_handle()),
+            search: None,
+            search_task: None,
             _subscriptions: vec![focus_in, focus_out],
         };
         view
@@ -198,9 +207,39 @@ impl TerminalView {
             terminal::Event::BlinkChanged(blinking) => {
                 self.terminal_wants_blink = *blinking;
             }
+            terminal::Event::NewNavigationTarget(target) => self.set_hover(target.as_ref(), cx),
+            terminal::Event::Open(target) => {
+                links::open(target, cx);
+            }
             _ => {}
         }
         cx.notify();
+    }
+
+    fn set_hover(
+        &mut self,
+        target: Option<&terminal::MaybeNavigationTarget>,
+        cx: &mut Context<Self>,
+    ) {
+        let hovered_word = self
+            .terminal
+            .as_ref()
+            .and_then(|terminal| terminal.read(cx).last_content.last_hovered_word.clone());
+        self.hover = match (target, hovered_word) {
+            (Some(terminal::MaybeNavigationTarget::Url(url)), Some(hovered_word)) => {
+                Some(HoverState {
+                    hovered_word,
+                    tooltip: url.clone(),
+                })
+            }
+            (Some(terminal::MaybeNavigationTarget::PathLike(target)), Some(hovered_word)) => {
+                links::resolve(target).map(|path| HoverState {
+                    hovered_word,
+                    tooltip: path.to_string_lossy().into_owned(),
+                })
+            }
+            _ => None,
+        };
     }
 
     /// Debug helper: prints the visible buffer as plain text after a delay.
@@ -249,6 +288,36 @@ impl TerminalView {
             ));
         })
         .ok();
+    }
+
+    /// Debug helper: replays `TARS_CLICK` points as cmd-clicks once the window
+    /// has settled. The modifier is the one the terminal engine opens links with.
+    fn spawn_click_debug(&self, cx: &mut Context<Self>) {
+        let Ok(spec) = std::env::var("TARS_CLICK") else {
+            return;
+        };
+        let Some(window_handle) = self.window_handle else {
+            return;
+        };
+        let points = parse_click_points(&spec);
+        cx.spawn(async move |_this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(2500))
+                .await;
+            for (index, (x, y)) in points.into_iter().enumerate() {
+                if index > 0 {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(600))
+                        .await;
+                }
+                eprintln!("[debug] click {x},{y}");
+                cx.update_window(window_handle, |_, window, cx| {
+                    dispatch_click(window, x, y, cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
     }
 
     pub fn is_read_only(&self) -> bool {
@@ -311,6 +380,10 @@ impl TerminalView {
     }
 
     pub(crate) fn commit_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        if self.search.is_some() {
+            self.push_query_text(text, cx);
+            return;
+        }
         if self.read_only {
             return;
         }
@@ -352,6 +425,10 @@ impl TerminalView {
                 event.prefer_character_input
             );
         }
+        if self.search_key_down(event, cx) {
+            cx.stop_propagation();
+            return;
+        }
         self.pause_cursor_blinking(cx);
         if event.prefer_character_input && event.keystroke.key_char.is_some() {
             return;
@@ -378,6 +455,7 @@ impl TerminalView {
 
     fn focus_out(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.stop_blinking();
+        self.close_search(cx);
         if let Some(terminal) = &self.terminal {
             terminal.update(cx, |terminal, _| {
                 if !self.read_only {
@@ -529,7 +607,11 @@ impl Render for TerminalView {
         let focus_handle = self.focus_handle.clone();
         if !self.dumped {
             self.dumped = true;
+            self.spawn_click_debug(cx);
             let send = std::env::var("TARS_SEND").ok();
+            // The dump must come after the shell has drawn, so a run without an
+            // injected send still waits before printing.
+            let waited = send.is_some() || std::env::var("TARS_RESIZE").is_ok();
             cx.spawn(async move |this, cx| {
                 if let Some(send) = send {
                     cx.background_executor()
@@ -583,9 +665,22 @@ impl Render for TerminalView {
                     })
                     .ok();
                 }
+                if !waited {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(2))
+                        .await;
+                }
                 this.update(cx, |view, cx| view.dump_buffer(cx)).ok();
             })
             .detach();
+            if let Ok(query) = std::env::var("TARS_SEARCH") {
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(SEARCH_DEBUG_DELAY).await;
+                    this.update(cx, |view, cx| view.open_search_with(query, cx))
+                        .ok();
+                })
+                .detach();
+            }
         }
 
         let colors = cx.theme().colors();
@@ -614,6 +709,50 @@ impl Render for TerminalView {
                 colors.scrollbar_thumb_active_background,
             )
         });
+        let search_bar = self.search.as_ref().map(|state| {
+            let status = if state.query.is_empty() {
+                String::new()
+            } else if !state.settled {
+                "...".to_string()
+            } else if state.matches.is_empty() {
+                "no matches".to_string()
+            } else {
+                format!(
+                    "{} of {}",
+                    state.active.map_or(0, |index| index + 1),
+                    state.matches.len()
+                )
+            };
+            let query = if state.query.is_empty() {
+                "search".to_string()
+            } else {
+                state.query.clone()
+            };
+            div()
+                .absolute()
+                .top(px(8.))
+                .right(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .max_w(px(360.))
+                .overflow_hidden()
+                .px(px(8.))
+                .py(px(4.))
+                .rounded_sm()
+                .border_1()
+                .border_color(colors.border)
+                .bg(colors.elevated_surface_background)
+                .text_sm()
+                .text_color(colors.text)
+                .child(div().truncate().child(query))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .text_color(colors.text_muted)
+                        .child(status),
+                )
+        });
         div()
             .id("terminal-view")
             .size_full()
@@ -621,6 +760,7 @@ impl Render for TerminalView {
             .track_focus(&focus_handle)
             .key_context("Terminal")
             .bg(colors.terminal_background)
+            .on_action(cx.listener(Self::toggle_search))
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::paste))
             .on_action(cx.listener(Self::select_all))
@@ -641,6 +781,7 @@ impl Render for TerminalView {
             )
             .child(content)
             .children(scrollbar)
+            .children(search_bar)
     }
 }
 
@@ -673,4 +814,45 @@ fn spawn_terminal_view(
             .ok();
         }
     })
+}
+
+fn dispatch_click(window: &mut Window, x: f32, y: f32, cx: &mut App) {
+    let position = gpui::point(gpui::px(x), gpui::px(y));
+    let modifiers = gpui::Modifiers::secondary_key(cx);
+    window.dispatch_event(
+        gpui::PlatformInput::MouseMove(gpui::MouseMoveEvent {
+            position,
+            modifiers,
+            pressed_button: None,
+        }),
+        cx,
+    );
+    window.dispatch_event(
+        gpui::PlatformInput::MouseDown(gpui::MouseDownEvent {
+            position,
+            modifiers,
+            button: MouseButton::Left,
+            click_count: 1,
+            first_mouse: false,
+        }),
+        cx,
+    );
+    window.dispatch_event(
+        gpui::PlatformInput::MouseUp(gpui::MouseUpEvent {
+            position,
+            modifiers,
+            button: MouseButton::Left,
+            click_count: 1,
+        }),
+        cx,
+    );
+}
+
+fn parse_click_points(spec: &str) -> Vec<(f32, f32)> {
+    spec.split(';')
+        .filter_map(|group| {
+            let (x, y) = group.split_once(',')?;
+            Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+        })
+        .collect()
 }

@@ -4,6 +4,7 @@ pub mod types;
 pub mod view;
 
 pub use view::TerminalView;
+pub use view::bind_search_keys;
 
 use gpui::KeyBinding;
 use view::{

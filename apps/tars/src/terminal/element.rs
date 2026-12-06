@@ -1536,6 +1536,12 @@ impl Element for TerminalElement {
                 ime_state.as_ref().map(|state| state.marked_text.clone())
             };
 
+            let search_highlights: Vec<(Range, bool)> = {
+                let view = self.terminal_view.read(cx);
+                view.search_highlights(layout.display_offset, layout.dimensions.num_lines())
+                    .collect()
+            };
+
             let terminal_input_handler = TerminalInputHandler {
                 terminal_view: self.terminal_view.clone(),
                 cursor_bounds: layout.ime_cursor_bounds.map(|bounds| bounds + origin),
@@ -1588,6 +1594,25 @@ impl Element for TerminalElement {
 
                     for rect in &layout.rects {
                         rect.paint(origin, &layout.dimensions, window);
+                    }
+
+                    if !search_highlights.is_empty() {
+                        let colors = cx.theme().colors();
+                        for (range, is_active) in &search_highlights {
+                            let color = if *is_active {
+                                colors.search_active_match_background
+                            } else {
+                                colors.search_match_background
+                            };
+                            paint_range_lines(
+                                *range,
+                                origin,
+                                &layout.dimensions,
+                                layout.display_offset,
+                                color,
+                                window,
+                            );
+                        }
                     }
 
                     if let Some(selection) = self.terminal.read(cx).last_content.selection {
@@ -1838,6 +1863,54 @@ fn paint_selection(
             continue;
         }
         let last_column = last_column.min(columns.saturating_sub(1));
+        let bounds = Bounds {
+            origin: origin
+                + gpui::point(
+                    dimensions.cell_width * first_column as f32,
+                    dimensions.line_height * line as f32,
+                ),
+            size: gpui::size(
+                dimensions.cell_width * (last_column - first_column + 1) as f32,
+                dimensions.line_height,
+            ),
+        };
+        window.paint_quad(fill(bounds, color));
+    }
+}
+
+/// Paints a search match as one quad per visible line.
+fn paint_range_lines(
+    range: Range,
+    origin: GpuiPoint<Pixels>,
+    dimensions: &TerminalBounds,
+    display_offset: usize,
+    color: Hsla,
+    window: &mut Window,
+) {
+    let offset = display_offset as i32;
+    let last_line = dimensions.num_lines().saturating_sub(1) as i32;
+    let columns = dimensions.num_columns();
+    let start_line = (range.start().line + offset).max(0);
+    let end_line = (range.end().line + offset).min(last_line);
+    if end_line < start_line || columns == 0 {
+        return;
+    }
+
+    for line in start_line..=end_line {
+        let first_column = if line == start_line {
+            range.start().column
+        } else {
+            0
+        };
+        let last_column = if line == end_line {
+            range.end().column
+        } else {
+            columns - 1
+        };
+        if last_column < first_column || first_column >= columns {
+            continue;
+        }
+        let last_column = last_column.min(columns - 1);
         let bounds = Bounds {
             origin: origin
                 + gpui::point(
