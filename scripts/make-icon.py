@@ -22,7 +22,7 @@ YELLOW_BOTTOM = (240, 166, 34)
 
 # TARS in morse: - .- .-. ...  The prompt is followed by the name.
 MORSE_ROWS = ["- .-", ".-. ..."]
-LETTER_GAP = 2  # in dots; the gap inside a letter is 1
+LETTER_GAP = 1.4  # in dots; the gap inside a letter is 1
 
 
 def squircle_mask(size: int) -> Image.Image:
@@ -98,7 +98,7 @@ def units(code: str) -> int:
 
 def morse(dot: int) -> Image.Image:
     # Rows are right aligned on a common edge, stacked with a one dot gap.
-    width = max(units(code) for code in MORSE_ROWS) * dot
+    width = math.ceil(max(units(code) for code in MORSE_ROWS) * dot)
     height = len(MORSE_ROWS) * 2 * dot - dot
     img = Image.new("L", (width * SS, height * SS), 0)
     d = ImageDraw.Draw(img)
