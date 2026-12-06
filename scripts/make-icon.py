@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the app icon: a macOS style squircle tile, a prompt chevron, and TARS in morse."""
+"""Draws the app icon: a macOS style tile, a prompt chevron, and TARS in morse."""
 import math, pathlib, subprocess, tempfile
 import numpy
 from PIL import Image, ImageDraw, ImageFilter
@@ -10,8 +10,9 @@ SIZE = 1024
 # macOS draws the artwork inside an 824 px box of the 1024 canvas.
 ART = 824
 SS = 4  # supersampling for smooth shapes
-# Apple's tile is a squircle: a superellipse with exponent 5 is the usual stand-in.
-SQUIRCLE = 5.0
+# macOS puts legacy icons on a grey plate unless the tile is a plain rounded
+# rectangle, so no superellipse here.
+RADIUS = 0.2237 * ART
 
 TILE_TOP = (24, 26, 31)
 TILE_BOTTOM = (8, 9, 11)
@@ -26,16 +27,9 @@ ELEMENT_GAP = 0.5  # in dots, between two marks of one letter
 LETTER_GAP = 1.4  # in dots, between two letters
 
 
-def squircle_mask(size: int) -> Image.Image:
+def tile_mask(size: int) -> Image.Image:
     mask = Image.new("L", (size * SS, size * SS), 0)
-    a = size * SS / 2
-    pts = []
-    for i in range(720):
-        t = 2 * math.pi * i / 720
-        x = a + a * math.copysign(abs(math.cos(t)) ** (2 / SQUIRCLE), math.cos(t)) * 0.998
-        y = a + a * math.copysign(abs(math.sin(t)) ** (2 / SQUIRCLE), math.sin(t)) * 0.998
-        pts.append((x, y))
-    ImageDraw.Draw(mask).polygon(pts, fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size * SS - 1, size * SS - 1), radius=RADIUS * SS * size / ART, fill=255)
     return mask.resize((size, size), Image.LANCZOS)
 
 
@@ -63,7 +57,7 @@ def tile(size: int) -> Image.Image:
     arr[..., :3] = numpy.clip(arr[..., :3] + noise, 0, 255)
     base = Image.fromarray(arr.astype(numpy.uint8), "RGBA")
 
-    mask = squircle_mask(size)
+    mask = tile_mask(size)
     base.putalpha(mask)
 
     # Light along the top edge and shade along the bottom edge, inside the tile.
